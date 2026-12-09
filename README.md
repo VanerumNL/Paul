@@ -1,0 +1,45 @@
+# paul.vanerumnederland.nl
+
+Paul's persoonlijke klantensysteem voor rayon Oost: overzicht van wat er vandaag moet gebeuren, klanten en leads,
+schoolkaarten met contactpersonen en tijdlijn, stichtingen en kansen (aanbestedingen, DAS, nieuwbouw).
+Werkt op telefoon en op een groot scherm.
+
+## Onderdelen
+
+| Bestand | Wat |
+| --- | --- |
+| `public/index.html`, `app.js`, `app.css` | De site (geen buildstap) |
+| `public/logica.js` | Rekenwerk zonder browser: vandaag te doen, kanslabels, filters, CSV (getest in `test/`) |
+| `public/db.js`, `public/config.js` | Supabase, of een demostand in de browser (lokaal of met `?demo`) |
+| `public/data/startdata.json` | 89 scholen uit de werklijst Strijdplan 2027, 21 stichtingen, 58 kansen uit Kansen onderweg. Alleen bereikbaar na inloggen |
+| `tools/maak_startdata.mjs` | Maakt `startdata.json` opnieuw |
+| `worker.js`, `wrangler.jsonc` | Cloudflare Worker `paul`: alles achter de centrale inlog |
+| `supabase/schema.sql` | Tabellen `crm_*` en de toegangsregels |
+| `docs/superpowers/` | Ontwerp en bouwplan |
+
+## Hoe de toegang werkt
+
+- Inloggen gaat via **account.vanerumnederland.nl** (Worker `vanerum-portaal`). De Worker vraagt via de service binding
+  `PORTAAL` of de bezoeker toegang heeft tot de site `paul`.
+- De site haalt via `/_portaal/supabase` een Supabase-sessie op, net als Offertes. Er is dus geen tweede inlog.
+- In Supabase heeft elke rij een `eigenaar`. De regels laten alleen de eigenaar zijn eigen rijen zien en wijzigen,
+  dus ook collega's met een portaalaccount zien hier niets van.
+- Er staan geen geheimen in deze repo.
+
+## Eenmalig instellen
+
+1. **Database**: Supabase (project van Offertes) → *SQL Editor* → plak `supabase/schema.sql` → *Run*.
+   Mag later nog eens: er gaat niets verloren.
+2. **Site in het accountsysteem**: account.vanerumnederland.nl → *Beheer* → site toevoegen:
+   id `paul`, naam *Rayon Oost (Paul)*, adres `https://paul.vanerumnederland.nl`. Geef alleen jezelf toegang.
+3. **Cloudflare**: *Workers & Pages* → *Create* → *Import a repository* → `VanerumNL/paul` (zelfde manier als de andere sites).
+   Build command leeg, deploy command `npx wrangler deploy`. `wrangler.jsonc` koppelt het adres paul.vanerumnederland.nl
+   en de service binding naar `vanerum-portaal`. Elke push naar `main` wordt daarna vanzelf uitgerold.
+4. Open **paul.vanerumnederland.nl** en klik op *Startgegevens laden*.
+
+## Lokaal bekijken en testen
+
+```bash
+cd public && python3 -m http.server 8765   # http://localhost:8765 draait in demostand
+npm test                                    # logica en Worker
+```

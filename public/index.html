@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1e1e1e">
+<title>Rayon Oost · Paul</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/huisstijl.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="kop">
+  <a class="kop-logo" href="#/" aria-label="Overzicht"><img src="/img/logo-geel-wit.png" alt="Vanerum"><img class="strepen" src="/img/streepjes.png" alt=""></a>
+  <nav class="menu" aria-label="Hoofdmenu">
+    <a href="#/" data-r="overzicht">Overzicht</a>
+    <a href="#/scholen" data-r="scholen">Scholen</a>
+    <a href="#/stichtingen" data-r="stichtingen">Stichtingen</a>
+    <a href="#/kansen" data-r="kansen">Kansen</a>
+  </nav>
+  <div class="kop-rechts"><span id="wie"></span><a href="/uitloggen" class="uit">Uitloggen</a></div>
+</header>
+<main id="app" tabindex="-1"><p class="laden">Laden…</p></main>
+<nav class="onder" aria-label="Menu">
+  <a href="#/" data-r="overzicht"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Overzicht</a>
+  <a href="#/scholen" data-r="scholen"><svg viewBox="0 0 24 24"><path d="M3 21V9l9-5 9 5v12M8 21v-6h8v6M3 21h18"/></svg>Scholen</a>
+  <a href="#/stichtingen" data-r="stichtingen"><svg viewBox="0 0 24 24"><path d="M4 21V5h10v16M14 9h6v12M7 9h4M7 13h4M7 17h4"/></svg>Stichtingen</a>
+  <a href="#/kansen" data-r="kansen"><svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM21 21l-6-6"/></svg>Kansen</a>
+</nav>
+<div id="melding" role="status" aria-live="polite"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
