@@ -1,0 +1,11 @@
+// Cloudflare Worker "paul": paul.vanerumnederland.nl (persoonlijk klantensysteem), achter de centrale inlog.
+{
+  "name": "paul",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "workers_dev": false,
+  "routes": [{ "pattern": "paul.vanerumnederland.nl", "custom_domain": true }],
+  // Het centrale accountsysteem (account.vanerumnederland.nl)
+  "services": [{ "binding": "PORTAAL", "service": "vanerum-portaal" }]
+}

@@ -1,0 +1,23 @@
+/* Huisstijl van vanerum.nl voor de hele omgeving (offertes, prijzen, kasten, klantlink, catalogus en productsites).
+   Strakke schreefloze letter, geel #ffbb00 met zwart #1e1e1e, rechte hoeken.
+   De letter is Neue Montreal (Pangram Pangram), dezelfde als op vanerum.nl; Vanerum heeft de licentie.
+   VN Sans is de gewone letter; VN Kop is altijd vet, voor koppen die eerst een schreefletter hadden. */
+
+@font-face { font-family: "VN Sans"; font-style: normal; font-weight: 300; font-display: swap; src: url(/fonts/neue-montreal-light.woff2) format("woff2"); }
+@font-face { font-family: "VN Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/neue-montreal-regular.woff2) format("woff2"); }
+@font-face { font-family: "VN Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url(/fonts/neue-montreal-medium.woff2) format("woff2"); }
+@font-face { font-family: "VN Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/neue-montreal-bold.woff2) format("woff2"); }
+@font-face { font-family: "VN Kop"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(/fonts/neue-montreal-bold.woff2) format("woff2"); }
+:root {
+  --vn-geel: #ffbb00; --vn-zwart: #1e1e1e;
+  --vn-sans: "VN Sans", "Neue Montreal", "Helvetica Neue", Arial, system-ui, sans-serif;
+  /* namen die de verschillende onderdelen gebruiken */
+  --geel: var(--vn-geel); --zwart: var(--vn-zwart); --yellow: var(--vn-geel);
+  --v-geel: var(--vn-geel); --r-geel: var(--vn-geel); --v-zwart: var(--vn-zwart);
+  --f-display: var(--vn-sans); --f-body: var(--vn-sans); --body: var(--vn-sans);
+  --display: "VN Kop", var(--vn-sans);
+  --r: 0px;
+}
+/* koppen zoals op vanerum.nl: vet, normale breedte, geen kapitalen-stijl met extra spatiëring */
+h1, h2 { font-stretch: 100%; letter-spacing: -0.01em; }
+
