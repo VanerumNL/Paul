@@ -127,3 +127,6 @@ begin
     execute format('create policy %I on public.%I for delete to authenticated using (eigenaar = (select auth.uid()))', t || '_verwijderen', t);
   end loop;
 end $$;
+
+-- Laat de database-API (PostgREST) de nieuwe tabellen meteen kennen
+notify pgrst, 'reload schema';
