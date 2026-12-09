@@ -86,3 +86,9 @@ export function naarCsv(rijen, kolommen) {
 export const STATUSSEN = ["Nog benaderen", "Gemaild", "Gebeld", "Afspraak gepland", "Bezocht", "Offerte uitgebracht", "Gewonnen", "Verloren", "Geen behoefte (nu)"];
 export const KANS_STATUSSEN = ["Nieuw", "Bekijken", "Inschrijven", "Ingeschreven", "Gewonnen", "Verloren", "Niet relevant"];
 export const SOORTEN = { gebeld: "Gebeld", gemaild: "Gemaild", bezocht: "Bezocht", offerte: "Offerte", notitie: "Notitie" };
+
+/** Datum (jjjj-mm-dd) plus een aantal dagen, zonder tijdzone-gedoe. */
+export function plusDagen(iso, n) {
+  const d = new Date(dag(iso) + n * 86400000);
+  return d.toISOString().slice(0, 10);
+}

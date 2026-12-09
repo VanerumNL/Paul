@@ -123,6 +123,19 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
 .uitnodiging p { color: var(--zacht); }
 .demo { background: var(--geel); color: var(--zwart); font-size: 13px; padding: 2px 8px; font-weight: 700; }
 
+
+/* keuzemenu's in de scholenlijst */
+.snel-kies { min-height: 34px; padding: 4px 6px; font-size: 14px; width: auto; max-width: 100%; border-color: #d6d5d0; background: #fff; cursor: pointer; }
+.snel-kies:hover { border-color: var(--zwart); }
+.snel-kies.actie { background: #fff8e1; border-color: #f0d68a; font-weight: 700; }
+.snel-kies[data-veld=prioriteit] { width: 60px; }
+.tabel td { vertical-align: middle; }
+.kaart-rij { border-top: 1px solid var(--lijn); padding-bottom: 10px; }
+.kaart-rij:first-child { border-top: 0; }
+.kaart-rij .rij { border-top: 0; padding-bottom: 6px; }
+.snelbalk { display: grid; grid-template-columns: minmax(0, 1.4fr) 60px minmax(0, 1.2fr); gap: 6px; }
+.snelbalk .snel-kies { width: 100%; min-height: 40px; font-size: 15px; }
+
 /* telefoon */
 @media (max-width: 760px) {
   body { font-size: 16px; }

@@ -64,3 +64,10 @@ test("naarCsv: puntkomma, quotes, BOM", () => {
   assert.ok(csv.startsWith("﻿A;B;C\r\n"));
   assert.ok(csv.includes('"x;y";"zei ""hoi""";'));
 });
+
+test("plusDagen telt dagen op, ook over de maand en het jaar", async () => {
+  const { plusDagen } = await import("../public/logica.js");
+  assert.equal(plusDagen("2026-12-09", 7), "2026-12-16");
+  assert.equal(plusDagen("2026-12-28", 14), "2027-01-11");
+  assert.equal(plusDagen("2027-03-28", 7), "2027-04-04");
+});

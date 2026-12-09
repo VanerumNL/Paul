@@ -1,6 +1,6 @@
 // paul.vanerumnederland.nl: overzicht, scholen, schoolkaart, stichtingen en kansen.
 import { maakDb, importeer, DEMO } from "./db.js";
-import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
+import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
 
 const app = document.getElementById("app");
 const S = { stichtingen: [], scholen: [], contacten: [], activiteiten: [], kansen: [] };
@@ -43,6 +43,44 @@ async function bewaar(soort, rij, stil = false) {
     throw e;
   }
 }
+/** Activiteit vastleggen en laatste contact en status van de school meteen bijwerken. */
+async function legVast(s, soort, datum = vandaagIso(), tekst = null, stil = false) {
+  await bewaar("activiteiten", { school_id: s.id, soort, datum, tekst }, true);
+  const auto = { gebeld: "Gebeld", gemaild: "Gemaild", bezocht: "Bezocht", offerte: "Offerte uitgebracht" }[soort];
+  const vroeg = ["Nog benaderen", "Gemaild", "Gebeld", "Afspraak gepland"].includes(s.status);
+  const patch = { ...s };
+  if (!s.laatste_contact || datum > s.laatste_contact) patch.laatste_contact = datum;
+  if (auto && (vroeg || (auto === "Offerte uitgebracht" && s.status === "Bezocht"))) patch.status = auto;
+  return bewaar("scholen", patch, stil);
+}
+
+/** Snelle acties in de scholenlijst: [waarde, tekst in het menu]. */
+const SNEL = [
+  ["gebeld", "Gebeld (vandaag)"], ["gemaild", "Gemaild (vandaag)"], ["bezocht", "Bezocht (vandaag)"], ["offerte", "Offerte uitgebracht"],
+  ["op1", "Opvolgen over 1 week"], ["op2", "Opvolgen over 2 weken"], ["op30", "Opvolgen over 1 maand"],
+  ["klaar", "Volgende actie gedaan"], ["klant", "Lead → klant"],
+];
+async function snelleActie(s, actie) {
+  const vandaag = vandaagIso();
+  if (SOORTEN[actie]) {
+    const n = await legVast(s, actie, vandaag, null, true);
+    meld(`${s.naam}: ${SOORTEN[actie].toLowerCase()}, status ${n.status}`);
+  } else if (actie.startsWith("op")) {
+    const dagen = { op1: 7, op2: 14, op30: 30 }[actie];
+    await bewaar("scholen", { ...s, volgende_actie: s.volgende_actie || "Opvolgen", volgende_datum: plusDagen(vandaag, dagen) }, true);
+    meld(`${s.naam}: opvolgen op ${fmtDatum(plusDagen(vandaag, dagen))}`);
+  } else if (actie === "klaar") {
+    if (!s.volgende_actie && !s.volgende_datum) return meld(`${s.naam} heeft geen openstaande actie`);
+    await bewaar("activiteiten", { school_id: s.id, soort: "notitie", tekst: (s.volgende_actie || "Actie") + " (gedaan)", datum: vandaag }, true);
+    await bewaar("scholen", { ...s, volgende_actie: null, volgende_datum: null, laatste_contact: vandaag }, true);
+    meld(`${s.naam}: actie afgerond`);
+  } else if (actie === "klant") {
+    if (s.type === "klant") return meld(`${s.naam} is al klant`);
+    await bewaar("scholen", { ...s, type: "klant" }, true);
+    meld(`${s.naam} is nu klant`);
+  }
+}
+
 async function wis(soort, id) {
   await db.verwijder(TABEL[soort], id);
   S[soort] = S[soort].filter((x) => x.id !== id);
@@ -150,8 +188,31 @@ async function laadStart() {
 /* ---------- scholen ---------- */
 const KOLOMMEN = [
   ["naam", "School"], ["stichting", "Stichting"], ["type", "Type"], ["prioriteit", "Prio"], ["status", "Status"],
-  ["volgende_datum", "Volgende actie"], ["plaats", "Plaats"], ["omzet_historie", "Omzet t/m 2025"],
+  ["volgende_datum", "Volgende actie"], ["plaats", "Plaats"], ["omzet_historie", "Omzet t/m 2025"], ["", "Snelle actie"],
 ];
+const prioSelect = (s) => `<select class="snel-kies" data-id="${s.id}" data-veld="prioriteit" aria-label="Prioriteit ${esc(s.naam)}">${opties([["A", "A"], ["B", "B"], ["C", "C"]], s.prioriteit || "", "—")}</select>`;
+const statusSelect = (s) => `<select class="snel-kies" data-id="${s.id}" data-veld="status" aria-label="Status ${esc(s.naam)}">${opties(STATUSSEN.map((x) => [x, x]), s.status)}</select>`;
+const actieSelect = (s) => `<select class="snel-kies actie" data-id="${s.id}" data-veld="actie" aria-label="Snelle actie ${esc(s.naam)}">${opties(SNEL.filter(([w]) => !(w === "klant" && s.type === "klant")), "", "Actie…")}</select>`;
+
+// Keuzemenu's in de scholenlijst: meteen opslaan (één luisteraar voor de hele pagina)
+let lijstHerteken = null;
+app.addEventListener("change", async (e) => {
+  const el = e.target.closest(".snel-kies");
+  if (!el || !lijstHerteken || !$("#tbody")) return;
+  const s = school(el.dataset.id);
+  if (!s) return;
+  el.disabled = true;
+  try {
+    if (el.dataset.veld === "actie") await snelleActie(s, el.value);
+    else {
+      await bewaar("scholen", { ...s, [el.dataset.veld]: el.value || null }, true);
+      meld(`${s.naam}: ${el.dataset.veld === "status" ? "status " + el.value : "prioriteit " + (el.value || "geen")}`);
+    }
+  } catch (fout) {
+    /* de foutmelding staat al in beeld */
+  }
+  lijstHerteken();
+});
 function scholenLijst(_, q) {
   for (const k of ["type", "status", "stichting", "prioriteit"]) if (q.has(k)) filters.scholen[k] = q.get(k);
   const f = filters.scholen;
@@ -180,14 +241,16 @@ function scholenLijst(_, q) {
     const vandaag = vandaagIso();
     const actie = (s) => (s.volgende_datum ? `<span class="${dagenTot(s.volgende_datum, vandaag) < 0 ? "telaat" : ""}">${fmtDatum(s.volgende_datum)}</span> ${esc(s.volgende_actie || "")}` : of(s.volgende_actie));
     $("#tbody").innerHTML = rijen.map((s) => `<tr><td><a href="#/school/${s.id}">${esc(s.naam)}</a></td><td>${of(stichting(s.stichting_id)?.naam)}</td><td>${typePil(s.type)}</td>
-      <td>${s.prioriteit ? pil(s.prioriteit, s.prioriteit) : "—"}</td><td>${of(s.status)}</td><td>${actie(s)}</td><td>${of(s.plaats)}</td><td class="num">${fmtEuro(s.omzet_historie)}</td></tr>`).join("")
-      || `<tr><td colspan="8" class="leeg">Geen scholen gevonden.</td></tr>`;
-    $("#kaarten").innerHTML = rijen.map((s) => `<a class="rij" href="#/school/${s.id}"><span class="hoofd"><span class="naam">${esc(s.naam)}</span>
-      <span class="sub">${[esc(stichting(s.stichting_id)?.naam), esc(s.plaats), esc(s.status)].filter(Boolean).join(" · ")}</span></span>
-      <span class="rechts">${s.prioriteit ? pil(s.prioriteit, s.prioriteit) + " " : ""}${typePil(s.type)}</span></a>`).join("") || `<p class="leeg">Geen scholen gevonden.</p>`;
+      <td class="prio-cel">${prioSelect(s)}</td><td>${statusSelect(s)}</td><td>${actie(s)}</td><td>${of(s.plaats)}</td><td class="num">${fmtEuro(s.omzet_historie)}</td><td>${actieSelect(s)}</td></tr>`).join("")
+      || `<tr><td colspan="9" class="leeg">Geen scholen gevonden.</td></tr>`;
+    $("#kaarten").innerHTML = rijen.map((s) => `<div class="kaart-rij"><a class="rij" href="#/school/${s.id}"><span class="hoofd"><span class="naam">${esc(s.naam)}</span>
+      <span class="sub">${[esc(stichting(s.stichting_id)?.naam), esc(s.plaats)].filter(Boolean).join(" · ")}${s.volgende_datum ? ` · <span class="${dagenTot(s.volgende_datum, vandaag) < 0 ? "telaat" : ""}">${fmtDatum(s.volgende_datum)}</span>` : ""}</span></span>
+      <span class="rechts">${typePil(s.type)}</span></a>
+      <div class="snelbalk">${statusSelect(s)}${prioSelect(s)}${actieSelect(s)}</div></div>`).join("") || `<p class="leeg">Geen scholen gevonden.</p>`;
     return rijen;
   };
   let zichtbaar = teken();
+  lijstHerteken = () => { zichtbaar = teken(); };
   $("#zoek").oninput = (e) => { f.zoek = e.target.value; zichtbaar = teken(); };
   for (const k of ["type", "stichting", "status", "prioriteit"]) $("#f-" + k).onchange = (e) => { f[k] = e.target.value; zichtbaar = teken(); };
   app.querySelectorAll("th[data-k]").forEach((th) => (th.onclick = () => {
@@ -303,13 +366,7 @@ function schoolKaart(id) {
   $("#act").onsubmit = async (e) => {
     e.preventDefault();
     const a = formData(e.target);
-    await bewaar("activiteiten", { school_id: s.id, ...a }, true);
-    const auto = { gebeld: "Gebeld", gemaild: "Gemaild", bezocht: "Bezocht", offerte: "Offerte uitgebracht" }[a.soort];
-    const vroeg = ["Nog benaderen", "Gemaild", "Gebeld", "Afspraak gepland"].includes(s.status);
-    const patch = { ...s };
-    if (!s.laatste_contact || a.datum > s.laatste_contact) patch.laatste_contact = a.datum;
-    if (auto && (vroeg || (auto === "Offerte uitgebracht" && s.status === "Bezocht"))) patch.status = auto;
-    await bewaar("scholen", patch);
+    await legVast(s, a.soort, a.datum, a.tekst);
     schoolKaart(id);
   };
   app.querySelectorAll("[data-wis-act]").forEach((b) => (b.onclick = async () => {
