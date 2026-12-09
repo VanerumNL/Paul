@@ -43,8 +43,14 @@ const kansen = signalen.map((s) => {
   };
 });
 
-const uit = { gemaakt: new Date().toISOString().slice(0, 10), stichtingen: stLijst, scholen, kansen };
+// Losse aanvullingen (scholen die niet in de werklijst staan, eigen kansen)
+const extra = JSON.parse(readFileSync(new URL("./aanvullingen.json", import.meta.url), "utf8"));
+for (const x of extra.stichtingen) if (!stichtingen.has(x.bron_sleutel.replace(/^st-/, ""))) stichtingen.set(x.bron_sleutel.replace(/^st-/, ""), x);
+scholen.push(...extra.scholen);
+kansen.push(...extra.kansen);
+const alleStichtingen = [...stichtingen.values()];
+const uit = { gemaakt: new Date().toISOString().slice(0, 10), stichtingen: alleStichtingen, scholen, kansen };
 writeFileSync(new URL("../public/data/startdata.json", import.meta.url), JSON.stringify(uit, null, 1));
-console.log(`${stLijst.length} stichtingen, ${scholen.length} scholen, ${kansen.length} kansen, ${kansen.filter((k) => k.stichting).length} kansen gekoppeld`);
+console.log(`${alleStichtingen.length} stichtingen, ${scholen.length} scholen, ${kansen.length} kansen, ${kansen.filter((k) => k.stichting).length} kansen gekoppeld`);
 const dub = scholen.length - new Set(scholen.map((s) => s.bron_sleutel)).size;
 if (dub) throw new Error(dub + " dubbele sleutels");

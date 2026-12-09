@@ -1,0 +1,50 @@
+{
+ "stichtingen": [
+  {
+   "bron_sleutel": "st-roc-van-twente",
+   "naam": "ROC van Twente"
+  }
+ ],
+ "scholen": [
+  {
+   "bron_sleutel": "sch-roc-van-twente-7553-vz",
+   "stichting": "st-roc-van-twente",
+   "naam": "ROC van Twente",
+   "type": "klant",
+   "prioriteit": "A",
+   "status": "Nog benaderen",
+   "volgende_actie": "Kennismakingsmail sturen",
+   "volgende_datum": "2026-12-09",
+   "laatste_contact": null,
+   "productkans": "Projectmeubilair (raamovereenkomst)",
+   "potentie": null,
+   "contacten": null,
+   "telefoon": "074 852 5000",
+   "email": "aanbesteding@rocvantwente.nl",
+   "adres": "Gieterij 200",
+   "postcode": "7553 VZ",
+   "plaats": "Hengelo",
+   "omzet_historie": null,
+   "aantal_orders": null,
+   "laatste_order": null,
+   "afname": "Raamovereenkomst projectmeubilair",
+   "vorige_am": null,
+   "notities": "Raamovereenkomst projectmeubilair ingegaan op 1-12-2026, samen met De Delmar en Ahrend.\nStrijdplan 6 maanden: kennismakingsmail, route langs de locaties, welkomstacties (vroegboekkorting, inruilkorting, tegoed voor volgende bestelling).\nAdres is het centraal bureau.",
+   "naam_orderhistorie": null
+  }
+ ],
+ "kansen": [
+  {
+   "bron_sleutel": "eigen-roc-twente-raamovereenkomst-projectmeubilair",
+   "titel": "Raamovereenkomst projectmeubilair ROC van Twente",
+   "soort": "Aanbesteding",
+   "organisatie": "ROC van Twente",
+   "plaats": "Hengelo",
+   "sluitdatum": null,
+   "bron_url": null,
+   "status": "Gewonnen",
+   "stichting": "st-roc-van-twente",
+   "notities": "Gegund; ingegaan op 1-12-2026. Mede-leveranciers: De Delmar en Ahrend."
+  }
+ ]
+}

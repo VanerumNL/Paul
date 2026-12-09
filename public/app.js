@@ -295,7 +295,7 @@ function overzicht() {
     .slice(0, 8);
 
   app.innerHTML = `
-  <a class="terug" href="#/">← Vandaag</a><div class="titel"><h1>Cijfers en stichtingen</h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<a class="knop geel" href="#/school/nieuw">+ School</a><a class="knop" href="#/kans/nieuw">+ Kans</a></div>
+  <a class="terug" href="#/">← Vandaag</a><div class="titel"><h1>Cijfers en stichtingen</h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<button class="knop" id="laad">Nieuwe gegevens ophalen</button><a class="knop geel" href="#/school/nieuw">+ School</a><a class="knop" href="#/kans/nieuw">+ Kans</a></div>
   <div class="cijfers">
     <a class="cijfer" href="#/scholen?type=klant"><span>Klanten</span><b>${klanten}</b></a>
     <a class="cijfer" href="#/scholen?type=lead"><span>Leads</span><b>${leads}</b></a>
@@ -316,6 +316,12 @@ function overzicht() {
       <div class="stichtingen">${perSt.map((x) => `<a href="#/stichting/${x.st.id}"><b>${esc(x.st.naam)}</b><span>${[x.k ? x.k + (x.k === 1 ? " klant" : " klanten") : "", x.l ? x.l + (x.l === 1 ? " lead" : " leads") : ""].filter(Boolean).join(" · ")}</span></a>`).join("")}</div>
     </section>
   </div>`;
+  koppelLaadknop();
+}
+
+function koppelLaadknop() {
+  const k = $("#laad");
+  if (k) k.onclick = laadStart;
 }
 
 function kansRij(k) {
@@ -337,17 +343,18 @@ function uitnodiging() {
 
 async function laadStart() {
   const k = $("#laad");
+  const tekst = k ? k.textContent : "";
   if (k) { k.disabled = true; k.textContent = "Bezig met laden…"; }
   try {
     const r = await fetch("/data/startdata.json", { cache: "no-store" });
     if (!r.ok) throw new Error("startgegevens niet gevonden (" + r.status + ")");
     const uit = await importeer(db, await r.json());
     await laadAlles();
-    meld(`${uit.scholen} scholen en ${uit.kansen} kansen toegevoegd${uit.overgeslagen ? ", " + uit.overgeslagen + " al aanwezig" : ""}`);
+    meld(uit.scholen || uit.kansen ? `${uit.scholen} ${uit.scholen === 1 ? "school" : "scholen"} en ${uit.kansen} ${uit.kansen === 1 ? "kans" : "kansen"} toegevoegd` : "Alles stond er al in");
     route();
   } catch (e) {
     meld("Laden lukt niet: " + e.message, true);
-    if (k) { k.disabled = false; k.textContent = "Startgegevens laden"; }
+    if (k) { k.disabled = false; k.textContent = tekst; }
   }
 }
 
