@@ -287,7 +287,7 @@ function schoolKaart(id) {
     <div class="sub">${st ? `<a href="#/stichting/${st.id}">${esc(st.naam)}</a> · ` : ""}${esc(kaartAdres) || "Geen adres"}</div>
     <div class="snel">
       ${tel ? `<a href="tel:${esc(tel)}">Bellen</a>` : ""}${mail ? `<a href="mailto:${esc(mail)}">Mailen</a>` : ""}
-      ${kaartAdres ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.naam + ", " + kaartAdres)}" target="_blank" rel="noopener">Route</a>` : ""}
+      ${kaartAdres ? `<a href="https://waze.com/ul?q=${encodeURIComponent(kaartAdres + ", Nederland")}&navigate=yes" target="_blank" rel="noopener">Route (Waze)</a>` : ""}
       ${s.type === "lead" ? `<button class="geel" id="maakKlant">Lead → klant</button>` : ""}
     </div>
   </div>
