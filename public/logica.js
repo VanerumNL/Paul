@@ -92,3 +92,55 @@ export function plusDagen(iso, n) {
   const d = new Date(dag(iso) + n * 86400000);
   return d.toISOString().slice(0, 10);
 }
+
+/** De komende werkdagen (ma-vr) vanaf vandaag, vandaag meegeteld als het een werkdag is. */
+export function werkdagen(vandaag, aantal) {
+  const uit = [];
+  for (let i = 0; uit.length < aantal && i < 30; i++) {
+    const d = plusDagen(vandaag, i);
+    const wd = new Date(dag(d)).getUTCDay();
+    if (wd !== 0 && wd !== 6) uit.push(d);
+  }
+  return uit;
+}
+
+// Kleine vaste hash, zodat "nieuw benaderen" de hele dag dezelfde scholen toont en per dag wisselt.
+const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const PRIO = { A: 0, B: 1, C: 2 };
+
+/**
+ * Het dagplan voor het werkscherm Vandaag.
+ * opties: aantalNieuw (standaard 3), overgeslagen (ids die vandaag niet terug hoeven), gedaanVandaag (aantal activiteiten van vandaag)
+ */
+export function dagplan(scholen, kansen, vandaag, opties = {}) {
+  const { aantalNieuw = 3, overgeslagen = [], gedaanVandaag = 0 } = opties;
+  const metDatum = scholen.filter((s) => s.volgende_datum);
+  const oud = (a, b) => a.volgende_datum.localeCompare(b.volgende_datum) || String(a.naam).localeCompare(String(b.naam));
+  const telaat = metDatum.filter((s) => dagenTot(s.volgende_datum, vandaag) < 0).sort(oud);
+  const vandaagLijst = metDatum.filter((s) => dagenTot(s.volgende_datum, vandaag) === 0).sort(oud);
+
+  const overslaan = new Set(overgeslagen);
+  const nieuw = scholen
+    .filter((s) => s.type === "lead" && s.status === "Nog benaderen" && !s.volgende_datum && !overslaan.has(s.id))
+    .sort((a, b) => (PRIO[a.prioriteit] ?? 3) - (PRIO[b.prioriteit] ?? 3) || hash(a.id + vandaag) - hash(b.id + vandaag))
+    .slice(0, aantalNieuw);
+
+  const stil = scholen
+    .filter((s) => s.type === "klant" && !s.volgende_datum && !AFGESLOTEN.has(s.status))
+    .filter((s) => {
+      const laatst = [s.laatste_contact, s.laatste_order].filter(Boolean).sort().pop();
+      return !laatst || dagenTot(laatst, vandaag) < -365;
+    })
+    .sort((a, b) => (PRIO[a.prioriteit] ?? 3) - (PRIO[b.prioriteit] ?? 3) || (Number(b.omzet_historie) || 0) - (Number(a.omzet_historie) || 0))
+    .slice(0, 3);
+
+  const open = kansen.filter((k) => !["Gewonnen", "Verloren", "Niet relevant", "Ingeschreven"].includes(k.status));
+  const kansenNieuw = open.filter((k) => k.status === "Nieuw");
+  const kansenSluitend = open
+    .filter((k) => k.status !== "Nieuw" && k.sluitdatum && dagenTot(k.sluitdatum, vandaag) >= 0 && dagenTot(k.sluitdatum, vandaag) <= 14)
+    .sort((a, b) => a.sluitdatum.localeCompare(b.sluitdatum));
+
+  const week = werkdagen(vandaag, 5).map((d) => ({ datum: d, aantal: metDatum.filter((s) => s.volgende_datum === d).length }));
+  const open_ = telaat.length + vandaagLijst.length + nieuw.length;
+  return { telaat, vandaag: vandaagLijst, nieuw, stil, kansenNieuw, kansenSluitend, week, gedaan: gedaanVandaag, totaal: gedaanVandaag + open_ };
+}

@@ -116,8 +116,8 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
 .terug { display: inline-block; margin-bottom: 8px; color: var(--zacht); text-decoration: none; }
 .notitie { white-space: pre-line; }
 
-#melding { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(120px); background: var(--zwart); color: #fff; padding: 12px 18px; border-left: 6px solid var(--geel); transition: transform .2s; z-index: 50; max-width: calc(100% - 32px); }
-#melding.zicht { transform: translateX(-50%) translateY(0); }
+#melding { visibility: hidden; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(120px); background: var(--zwart); color: #fff; padding: 12px 18px; border-left: 6px solid var(--geel); transition: transform .2s; z-index: 50; max-width: calc(100% - 32px); }
+#melding.zicht { visibility: visible; transform: translateX(-50%) translateY(0); }
 #melding.fout { border-left-color: var(--rood); }
 .uitnodiging { background: #fff; border-radius: 12px; padding: 24px; border-top: 6px solid var(--geel); max-width: 640px; }
 .uitnodiging p { color: var(--zacht); }
@@ -135,6 +135,44 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
 .kaart-rij .rij { border-top: 0; padding-bottom: 6px; }
 .snelbalk { display: grid; grid-template-columns: minmax(0, 1.4fr) 60px minmax(0, 1.2fr); gap: 6px; }
 .snelbalk .snel-kies { width: 100%; min-height: 40px; font-size: 15px; }
+
+
+/* werkscherm Vandaag */
+.vandaag-titel h1 { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.datum-kop { font-size: 16px; font-weight: 400; color: var(--zacht); }
+.voortgang { display: flex; align-items: center; gap: 12px; margin: -4px 0 16px; font-size: 14px; color: var(--zacht); }
+.voortgang .balk { flex: 1; height: 8px; background: #e3e2de; border-radius: 4px; overflow: hidden; }
+.voortgang .balk div { height: 100%; background: var(--geel); transition: width .3s; }
+.vandaag-raster { align-items: start; }
+.taak { padding: 12px 0; border-top: 1px solid var(--lijn); }
+.paneel > h2 + .taak, .subkop + .taak { border-top: 0; }
+.taak-kop { display: flex; align-items: baseline; gap: 8px; }
+.taak-naam { font-weight: 700; text-decoration: none; flex: 1; min-width: 0; }
+.taak-naam:hover { text-decoration: underline; }
+.taak-sub { font-size: 14px; color: var(--zacht); margin: 2px 0 8px; }
+.taak-knoppen { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk { min-height: 36px; padding: 0 12px; border: 1px solid #c9c8c3; background: #fff; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--zwart); }
+.tk:hover { border-color: var(--zwart); }
+.tk.eerste { background: var(--geel); border-color: var(--geel); }
+.tk.zacht { border-color: transparent; color: var(--zacht); font-weight: 400; }
+.tk.datum input { width: auto; min-height: 28px; padding: 0 4px; border: 0; font-size: 14px; }
+.blok-actie .telaat { font-size: 13px; }
+.zachtrood { font-size: 13px; color: #8a5a00; }
+.taak.open { background: #fffaeb; margin: 0 -12px; padding: 12px; border-top-color: transparent; }
+.vervolg { display: grid; gap: 8px; }
+.vervolg-titel { font-size: 14px; }
+.vervolg textarea { min-height: 56px; }
+.subkop { font-size: 13px; color: var(--zacht); margin: 12px 0 0; padding-top: 8px; border-top: 1px solid var(--lijn); }
+.meer-link { display: block; padding: 10px 0 2px; font-size: 14px; color: var(--zacht); }
+.week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.wdag { background: var(--grijs); border: 2px solid transparent; padding: 8px 4px; cursor: pointer; text-align: center; display: grid; gap: 2px; }
+.wdag span { font-size: 13px; color: var(--zacht); }
+.wdag b { font-size: 20px; }
+.wdag.nu span { color: var(--zwart); font-weight: 700; }
+.wdag.aan { border-color: var(--zwart); background: #fff; }
+.weeklijst { margin-top: 8px; }
+.instelling { font-size: 14px; color: var(--zacht); display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin: 0; }
+.instelling select { width: auto; min-height: 32px; }
 
 /* telefoon */
 @media (max-width: 760px) {
@@ -157,4 +195,7 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
   .filters select { flex: 1 1 45%; }
   .tijdlijn li { grid-template-columns: 80px 1fr auto; }
   #melding { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .tk { min-height: 40px; padding: 0 12px; }
+  .taak.open { margin: 0 -14px; padding: 12px 14px; }
+  .instelling { justify-content: flex-start; }
 }

@@ -1,6 +1,6 @@
 // paul.vanerumnederland.nl: overzicht, scholen, schoolkaart, stichtingen en kansen.
 import { maakDb, importeer, DEMO } from "./db.js";
-import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
+import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
 
 const app = document.getElementById("app");
 const S = { stichtingen: [], scholen: [], contacten: [], activiteiten: [], kansen: [] };
@@ -96,15 +96,181 @@ function download(naam, inhoud) {
 }
 
 /* ---------- router ---------- */
+let behoudScroll = false;
 function route() {
   const [pad, query] = (location.hash.slice(1) || "/").split("?");
   const delen = pad.split("/").filter(Boolean);
-  const hoofd = delen[0] || "overzicht";
-  document.querySelectorAll("[data-r]").forEach((a) => a.classList.toggle("aan", a.dataset.r === (hoofd === "school" ? "scholen" : hoofd === "stichting" ? "stichtingen" : hoofd === "kans" ? "kansen" : hoofd)));
+  const hoofd = delen[0] || "vandaag";
+  document.querySelectorAll("[data-r]").forEach((a) => a.classList.toggle("aan", a.dataset.r === (hoofd === "school" ? "scholen" : hoofd === "stichting" ? "stichtingen" : hoofd === "kans" ? "kansen" : hoofd === "overzicht" ? "vandaag" : hoofd)));
   const q = new URLSearchParams(query || "");
-  const scherm = { overzicht, scholen: scholenLijst, school: schoolKaart, stichtingen: stichtingenLijst, stichting: stichtingKaart, kansen: kansenLijst, kans: kansKaart }[hoofd];
-  (scherm || overzicht)(delen[1], q);
-  window.scrollTo(0, 0);
+  const scherm = { vandaag: vandaagScherm, overzicht, scholen: scholenLijst, school: schoolKaart, stichtingen: stichtingenLijst, stichting: stichtingKaart, kansen: kansenLijst, kans: kansKaart }[hoofd];
+  (scherm || vandaagScherm)(delen[1], q);
+  if (!behoudScroll) window.scrollTo(0, 0);
+  behoudScroll = false;
+}
+
+/* ---------- werkscherm Vandaag ---------- */
+const INSTELLING = "paul_aantalNieuw";
+const lees = (k, std) => { try { const v = localStorage.getItem(k); return v == null ? std : JSON.parse(v); } catch (e) { return std; } };
+const zet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const overslaanSleutel = () => "paul_overgeslagen_" + vandaagIso();
+let vandaagOpen = null; // { id, soort } : kaart waarbij de vervolgstap wordt gevraagd
+let weekDag = null;
+
+const contactVan = (s) => S.contacten.filter((c) => c.school_id === s.id).map((c) => c.naam).slice(0, 2).join(", ");
+const dagNaam = (iso) => ["zo", "ma", "di", "wo", "do", "vr", "za"][new Date(iso + "T12:00:00").getDay()];
+const langeDatum = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
+
+function actieKaart(s, soort, vandaag) {
+  const st = stichting(s.stichting_id);
+  const laat = s.volgende_datum ? -dagenTot(s.volgende_datum, vandaag) : 0;
+  const reden = soort === "nieuw" ? [st?.naam, s.productkans].filter(Boolean).join(" · ") || s.plaats || "Nieuwe lead"
+    : soort === "stil" ? [st?.naam, s.laatste_order ? "laatste order " + fmtDatum(s.laatste_order) : "geen contact bekend"].filter(Boolean).join(" · ")
+    : [s.volgende_actie || "Actie", contactVan(s)].filter(Boolean).join(" · ");
+  const knoppen = soort === "nieuw"
+    ? [["gebeld", "Gebeld"], ["gemaild", "Gemaild"], ["week", "Volgende week"], ["overslaan", "Overslaan"], ["geeninteresse", "Geen interesse"]]
+    : soort === "stil"
+    ? [["gebeld", "Gebeld"], ["gemaild", "Gemaild"], ["bezocht", "Bezocht"], ["week", "Volgende week"]]
+    : [["gedaan", "Gedaan"], ["gebeld", "Gebeld"], ["gemaild", "Gemaild"], ["morgen", "Morgen"], ["week", "Volgende week"]];
+  const open = vandaagOpen && vandaagOpen.id === s.id;
+  return `<div class="taak${open ? " open" : ""}" data-id="${s.id}">
+    <div class="taak-kop"><a href="#/school/${s.id}" class="taak-naam">${esc(s.naam)}</a>
+      ${soort === "actie" && laat > 0 ? `<span class="telaat">${laat} ${laat === 1 ? "dag" : "dagen"}</span>` : s.prioriteit ? pil(s.prioriteit, s.prioriteit) : ""}</div>
+    <div class="taak-sub">${esc(reden)}</div>
+    ${open ? vervolgPaneel(s) : `<div class="taak-knoppen">${knoppen.map(([w, t], i) => `<button class="tk${i === 0 ? " eerste" : ""}" data-doe="${w}" data-id="${s.id}">${t}</button>`).join("")}</div>`}
+  </div>`;
+}
+
+function vervolgPaneel(s) {
+  const wat = { gedaan: "Gedaan", gebeld: "Gebeld", gemaild: "Gemaild", bezocht: "Bezocht" }[vandaagOpen.soort];
+  return `<div class="vervolg">
+    <div class="vervolg-titel"><b>${esc(wat)}</b> · wat is de volgende stap?</div>
+    <textarea class="vervolg-notitie" placeholder="Notitie (mag leeg)" rows="2"></textarea>
+    <input class="vervolg-actie" placeholder="Volgende actie, bijv. offerte sturen" value="${esc(vandaagOpen.soort === "gedaan" ? "" : s.volgende_actie || "")}">
+    <div class="taak-knoppen">
+      <button class="tk eerste" data-vervolg="7" data-id="${s.id}">Over 1 week</button>
+      <button class="tk" data-vervolg="14" data-id="${s.id}">Over 2 weken</button>
+      <button class="tk" data-vervolg="30" data-id="${s.id}">Over 1 maand</button>
+      <label class="tk datum">Datum<input type="date" class="vervolg-datum" data-id="${s.id}" min="${vandaagIso()}"></label>
+      <button class="tk" data-vervolg="geen" data-id="${s.id}">Geen vervolg</button>
+      <button class="tk zacht" data-vervolg="annuleer" data-id="${s.id}">Annuleren</button>
+    </div></div>`;
+}
+
+function vandaagScherm() {
+  if (!S.scholen.length) return uitnodiging();
+  const vandaag = vandaagIso();
+  const aantalNieuw = lees(INSTELLING, 3);
+  const p = dagplan(S.scholen, S.kansen, vandaag, {
+    aantalNieuw, overgeslagen: lees(overslaanSleutel(), []), gedaanVandaag: S.activiteiten.filter((a) => a.datum === vandaag).length,
+  });
+  const pct = p.totaal ? Math.round((p.gedaan / p.totaal) * 100) : 100;
+  const blok = (titel, lijst, soort, extra = "", leeg = "") => lijst.length || leeg
+    ? `<section class="paneel blok-${soort}"><h2>${titel} <span class="meer">${extra}</span></h2>${lijst.map((s) => actieKaart(s, soort, vandaag)).join("") || `<p class="leeg">${leeg}</p>`}</section>` : "";
+  const kansKaartje = (k) => `<div class="taak" data-kans="${k.id}"><div class="taak-kop"><a href="#/kans/${k.id}" class="taak-naam">${esc(k.titel)}</a>
+      ${k.sluitdatum ? `<span class="${dagenTot(k.sluitdatum, vandaag) <= 7 ? "telaat" : "zachtrood"}">sluit ${dagenTot(k.sluitdatum, vandaag) === 0 ? "vandaag" : "over " + dagenTot(k.sluitdatum, vandaag) + " d."}</span>` : ""}</div>
+      <div class="taak-sub">${esc([k.soort, k.organisatie, k.plaats].filter(Boolean).join(" · "))}</div>
+      ${k.status === "Nieuw" ? `<div class="taak-knoppen"><a class="tk eerste" href="#/kans/${k.id}">Koppelen</a><button class="tk" data-kans-status="Bekijken" data-id="${k.id}">Later bekijken</button><button class="tk" data-kans-status="Niet relevant" data-id="${k.id}">Niet relevant</button></div>` : ""}
+    </div>`;
+  const dagLijst = weekDag ? S.scholen.filter((s) => s.volgende_datum === weekDag) : [];
+
+  app.innerHTML = `
+  <div class="titel vandaag-titel"><h1>Vandaag <span class="datum-kop">${esc(langeDatum(vandaag))}</span></h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<a class="knop klein" href="#/overzicht">Cijfers</a><a class="knop klein geel" href="#/school/nieuw">+ School</a></div>
+  <div class="voortgang"><div class="balk"><div style="width:${pct}%"></div></div><span>${p.gedaan} van ${p.totaal} gedaan</span></div>
+  <div class="raster vandaag-raster">
+    <div class="stapel">
+      ${blok("Te laat", p.telaat, "actie", p.telaat.length)}
+      ${blok("Vandaag", p.vandaag, "actie", p.vandaag.length, p.telaat.length ? "" : "Geen geplande acties voor vandaag.")}
+      ${blok("Nieuw benaderen", p.nieuw, "nieuw", aantalNieuw + " per dag", "Alle leads zijn benaderd of ingepland.")}
+    </div>
+    <div class="stapel">
+      ${p.kansenSluitend.length || p.kansenNieuw.length ? `<section class="paneel"><h2>Kansen <a class="meer" href="#/kansen">alle kansen</a></h2>
+        ${p.kansenSluitend.map(kansKaartje).join("")}
+        ${p.kansenNieuw.length ? `<div class="subkop">${p.kansenNieuw.length} nieuwe ${p.kansenNieuw.length === 1 ? "kans" : "kansen"} beoordelen</div>${p.kansenNieuw.slice(0, 4).map(kansKaartje).join("")}
+          ${p.kansenNieuw.length > 4 ? `<a class="meer-link" href="#/kansen">Nog ${p.kansenNieuw.length - 4} nieuwe kansen →</a>` : ""}` : ""}
+      </section>` : ""}
+      ${blok("Klanten: lang geen contact", p.stil, "stil")}
+      <section class="paneel"><h2>Komende dagen</h2>
+        <div class="week">${p.week.map((d) => `<button class="wdag${d.datum === weekDag ? " aan" : ""}${d.datum === vandaag ? " nu" : ""}" data-dag="${d.datum}"><span>${dagNaam(d.datum)} ${Number(d.datum.slice(8))}</span><b>${d.aantal}</b></button>`).join("")}</div>
+        ${weekDag ? `<div class="weeklijst">${dagLijst.map((s) => `<a class="rij" href="#/school/${s.id}"><span class="hoofd"><span class="naam">${esc(s.naam)}</span><span class="sub">${esc(s.volgende_actie || "Actie")}</span></span></a>`).join("") || `<p class="leeg">Niets gepland op ${esc(langeDatum(weekDag))}.</p>`}</div>` : ""}
+      </section>
+      <p class="instelling">Nieuwe leads per dag <select id="aantalNieuw" aria-label="Nieuwe leads per dag">${opties([1, 2, 3, 4, 5, 6, 8, 10].map((n) => [String(n), String(n)]), String(aantalNieuw))}</select></p>
+    </div>
+  </div>`;
+
+  $("#aantalNieuw").onchange = (e) => { zet(INSTELLING, Number(e.target.value)); vandaagScherm(); };
+  app.querySelectorAll("[data-dag]").forEach((b) => (b.onclick = () => { weekDag = weekDag === b.dataset.dag ? null : b.dataset.dag; vandaagScherm(); }));
+  const notitieVeld = $(".vervolg-notitie");
+  if (notitieVeld) notitieVeld.focus({ preventScroll: true });
+}
+
+// Knoppen op het werkscherm (één luisteraar)
+app.addEventListener("click", async (e) => {
+  const knop = e.target.closest("button[data-doe], button[data-vervolg], button[data-kans-status]");
+  if (!knop || !app.contains(knop) || knop.disabled) return;
+  const vandaag = vandaagIso();
+  knop.disabled = true;
+  try {
+    if (knop.dataset.kansStatus) {
+      const k = S.kansen.find((x) => x.id === knop.dataset.id);
+      await bewaar("kansen", { ...k, status: knop.dataset.kansStatus }, true);
+      meld(`${k.titel}: ${knop.dataset.kansStatus.toLowerCase()}`);
+      return vandaagScherm();
+    }
+    const s = school(knop.dataset.id);
+    if (!s) return;
+    if (knop.dataset.doe) {
+      const doe = knop.dataset.doe;
+      if (["gedaan", "gebeld", "gemaild", "bezocht"].includes(doe)) { vandaagOpen = { id: s.id, soort: doe }; return vandaagScherm(); }
+      if (doe === "morgen") {
+        await bewaar("scholen", { ...s, volgende_datum: werkdagen(plusDagen(vandaag, 1), 1)[0] }, true);
+        meld(`${s.naam}: verschoven naar ${dagNaam(werkdagen(plusDagen(vandaag, 1), 1)[0])}`);
+      } else if (doe === "week") {
+        await bewaar("scholen", { ...s, volgende_actie: s.volgende_actie || "Benaderen", volgende_datum: plusDagen(vandaag, 7) }, true);
+        meld(`${s.naam}: ingepland op ${fmtDatum(plusDagen(vandaag, 7))}`);
+      } else if (doe === "overslaan") {
+        zet(overslaanSleutel(), [...lees(overslaanSleutel(), []), s.id]);
+        meld(`${s.naam} overgeslagen voor vandaag`);
+      } else if (doe === "geeninteresse") {
+        await bewaar("scholen", { ...s, status: "Geen behoefte (nu)" }, true);
+        meld(`${s.naam}: geen interesse`);
+      }
+      return vandaagScherm();
+    }
+    if (knop.dataset.vervolg) {
+      const v = knop.dataset.vervolg;
+      if (v === "annuleer") { vandaagOpen = null; return vandaagScherm(); }
+      await rondAf(s, v === "geen" ? null : plusDagen(vandaag, Number(v)));
+    }
+  } finally {
+    knop.disabled = false;
+  }
+});
+app.addEventListener("change", async (e) => {
+  const veld = e.target.closest(".vervolg-datum");
+  if (!veld || !veld.value) return;
+  const s = school(veld.dataset.id);
+  if (s) await rondAf(s, veld.value);
+});
+
+/** Activiteit vastleggen vanaf het werkscherm en de volgende stap plannen (datum of null = geen vervolg). */
+async function rondAf(s, datum) {
+  const kaart = app.querySelector(`.taak[data-id="${s.id}"]`);
+  const notitie = kaart?.querySelector(".vervolg-notitie")?.value.trim() || null;
+  const volgende = kaart?.querySelector(".vervolg-actie")?.value.trim() || null;
+  const soort = vandaagOpen?.soort || "gedaan";
+  const vandaag = vandaagIso();
+  if (soort === "gedaan") {
+    await bewaar("activiteiten", { school_id: s.id, soort: "notitie", tekst: [(s.volgende_actie || "Actie") + " (gedaan)", notitie].filter(Boolean).join(": "), datum: vandaag }, true);
+    await bewaar("scholen", { ...s, laatste_contact: vandaag }, true);
+  } else {
+    await legVast(s, soort, vandaag, notitie, true);
+  }
+  const nu = school(s.id);
+  await bewaar("scholen", { ...nu, volgende_actie: datum ? volgende || "Opvolgen" : null, volgende_datum: datum }, true);
+  vandaagOpen = null;
+  meld(datum ? `${s.naam}: volgende stap ${fmtDatum(datum)}` : `${s.naam}: afgerond`);
+  vandaagScherm();
 }
 
 /* ---------- overzicht ---------- */
@@ -129,7 +295,7 @@ function overzicht() {
     .slice(0, 8);
 
   app.innerHTML = `
-  <div class="titel"><h1>Overzicht</h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<a class="knop geel" href="#/school/nieuw">+ School</a><a class="knop" href="#/kans/nieuw">+ Kans</a></div>
+  <a class="terug" href="#/">← Vandaag</a><div class="titel"><h1>Cijfers en stichtingen</h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<a class="knop geel" href="#/school/nieuw">+ School</a><a class="knop" href="#/kans/nieuw">+ Kans</a></div>
   <div class="cijfers">
     <a class="cijfer" href="#/scholen?type=klant"><span>Klanten</span><b>${klanten}</b></a>
     <a class="cijfer" href="#/scholen?type=lead"><span>Leads</span><b>${leads}</b></a>
