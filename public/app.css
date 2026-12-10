@@ -205,5 +205,12 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
 .afstand { font-size: 13px; color: var(--zacht); white-space: nowrap; font-weight: 700; }
 #mijnLijst > .taak:first-child, #osmLijst > .taak:first-child { border-top: 0; }
 .pil.das { background: #ece4ec; color: #4a2f4a; font-weight: 700; }
+.pil.contract { background: #dcf1f9; color: #10424f; font-weight: 700; }
+.pil.afloop { background: var(--geel); color: var(--zwart); font-weight: 700; }
+.pil.onbekend { background: #f4f4f2; color: #555; }
+.contract-melding { margin-top: 10px; background: #233a40; border-left: 4px solid var(--blauw, #b8e7f9); padding: 8px 12px; font-size: 14px; color: #fff; }
+.contract-melding.afloop { border-left-color: var(--geel); }
+.contract-melding span { opacity: .75; }
+.contract-melding a { color: var(--geel); }
 .das-paneel { border-top: 4px solid var(--lila); }
 .das-melding { margin-top: 10px; background: #3a2f3a; border-left: 4px solid var(--lila); padding: 8px 12px; font-size: 14px; color: #fff; }

@@ -212,3 +212,41 @@ export function dasMatch(s, dasScholen) {
     return plaats && String(d.plaats || "").toLowerCase().replace(/^'s[ -]?/, "") === plaats;
   }) || null;
 }
+
+/* ---------- aanbestedingen / contracten (Scholen & Aanbestedingen) ---------- */
+const MAANDEN = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+const maandJaar = (iso) => MAANDEN[Number(iso.slice(5, 7)) - 1] + " " + iso.slice(0, 4);
+
+/** Leveranciersnaam zonder rechtsvorm, "Nederland" en hoofdletterverschillen. */
+export function kortLev(naam) {
+  const s = String(naam || "").replace(/\b(b\.?v\.?|n\.?v\.?)(?=\s|$)/gi, "").replace(/\bnederland\b/gi, "").replace(/\s+/g, " ").trim();
+  return s.split(" ").map((w) => (w.length > 2 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(" ");
+}
+
+/** Zoek een OpenStreetMap-school in de contractenlijst: lijkende naam en zelfde postcode, of (zonder postcode) binnen 3 km. */
+export function contractVoorOsm(o, lijst) {
+  const pc = String(o.postcode || "").replace(/\s/g, "").toUpperCase();
+  return lijst.find((c) => {
+    if (!lijktOp(c.naam, o.naam)) return false;
+    const cpc = String(c.postcode || "").replace(/\s/g, "").toUpperCase();
+    if (pc && cpc) return pc === cpc;
+    return c.punt && o.punt && afstandKm(c.punt, o.punt) < 3;
+  }) || null;
+}
+
+/** Korte tekst en kleur voor de contractstatus van een school. klasse: contract | afloop | das. */
+export function contractLabel(c, vandaag) {
+  if (!c) return null;
+  if (c.status === "das") return { tekst: "DAS", klasse: "das" };
+  if (c.status === "aanbesteding") return { tekst: "Aanbesteding loopt", klasse: "afloop" };
+  const lev = kortLev(c.leverancier);
+  const kop = lev ? "Contract " + lev : "Contract (leverancier onbekend)";
+  if (c.einddatum) {
+    const dagen = dagenTot(c.einddatum, vandaag);
+    if (dagen < 0) return { tekst: kop + " · verlopen " + maandJaar(c.einddatum), klasse: "afloop" };
+    if (dagen <= 183) return { tekst: kop + " · loopt af " + maandJaar(c.einddatum), klasse: "afloop" };
+    return { tekst: kop + " · tot " + maandJaar(c.einddatum), klasse: "contract" };
+  }
+  if (c.gegund) return { tekst: kop + " · gegund " + c.gegund.slice(0, 4), klasse: "contract" };
+  return { tekst: kop, klasse: "contract" };
+}

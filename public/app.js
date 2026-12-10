@@ -1,6 +1,6 @@
 // paul.vanerumnederland.nl: overzicht, scholen, schoolkaart, stichtingen en kansen.
 import { maakDb, importeer, DEMO } from "./db.js";
-import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, afstandKm, osmNaarSchool, lijktOp, pdokPunt, adresSleutel, fmtKm, dasMatch, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
+import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, afstandKm, osmNaarSchool, lijktOp, pdokPunt, adresSleutel, fmtKm, dasMatch, contractVoorOsm, contractLabel, kortLev, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
 
 const app = document.getElementById("app");
 const S = { stichtingen: [], scholen: [], contacten: [], activiteiten: [], kansen: [] };
@@ -288,7 +288,42 @@ function dasVan(s) {
   if (!dasCache.has(k)) dasCache.set(k, dasMatch(s, DAS));
   return dasCache.get(k);
 }
+/* ---------- contracten en aanbestedingen meubilair (Scholen & Aanbestedingen) ---------- */
+let CONTRACT = [];
+const contractPerCode = new Map();
+async function laadContracten() {
+  try {
+    const r = await fetch("/data/aanbestedingen.json", { cache: "no-store" });
+    if (r.ok) CONTRACT = (await r.json()).scholen || [];
+  } catch (e) { CONTRACT = []; }
+  contractPerCode.clear();
+  for (const c of CONTRACT) contractPerCode.set(c.code, c);
+}
+const contractCache = new Map();
+/** Contract/aanbesteding die bij deze school uit het systeem hoort (of null). */
+function contractVan(s) {
+  const k = s.id + "|" + s.naam + "|" + s.postcode + "|" + s.plaats;
+  if (!contractCache.has(k)) contractCache.set(k, dasMatch(s, CONTRACT));
+  return contractCache.get(k);
+}
+/** Pil met contractstatus. DAS alleen als er nog geen DAS-pil staat en het geen klant is. */
+function contractPil(c, { klant = false, dasAlGetoond = false } = {}) {
+  if (!c) return "";
+  if (c.status === "das" && (klant || dasAlGetoond)) return "";
+  const l = contractLabel(c, vandaagIso());
+  const titel = [c.titel, c.leverancier, c.einddatum ? "einddatum " + fmtDatum(c.einddatum) : "", c.automatisch ? "automatisch gekoppeld op bestuursnaam, controleer" : ""].filter(Boolean).join(" · ");
+  return `<span class="pil ${l.klasse}" title="${esc(titel)}">${esc(l.tekst)}</span> `;
+}
+const contractTekst = (c) => contractLabel(c, vandaagIso()).tekst + (c.titel ? " (" + c.titel + ")" : "");
 const dasPil = (d) => `<span class="pil das" title="Bestuur koopt meubilair in via een DAS">DAS · ${esc(d.bestuur)}</span>`;
+
+function contractMelding(s) {
+  const c = contractVan(s);
+  if (!c || c.status === "das") return "";
+  const l = contractLabel(c, vandaagIso());
+  const bij = [c.titel ? "<b>" + esc(c.titel) + "</b>" : "", c.leverancier ? "leverancier " + esc(kortLev(c.leverancier)) : "", c.einddatum ? "einddatum " + esc(fmtDatum(c.einddatum)) : c.gegund ? "gegund " + esc(fmtDatum(c.gegund)) : ""].filter(Boolean).join(" · ");
+  return `<div class="contract-melding ${l.klasse}">${c.status === "aanbesteding" ? "Er loopt een aanbesteding meubilair" : "Meubilaircontract bekend"}${bij ? ": " + bij : ""}.${c.automatisch ? " <span>Automatisch gekoppeld op bestuursnaam, controleer even.</span>" : ""}${c.link ? ` <a href="${esc(c.link)}" target="_blank" rel="noopener">TenderNed</a>` : ""}</div>`;
+}
 
 /* ---------- in de buurt ---------- */
 const PDOK = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free";
@@ -391,7 +426,7 @@ async function buurtScherm(_, q) {
     <section class="paneel"><h2>Jouw scholen <span class="meer" id="mijnAantal"></span></h2><div id="mijnLijst"><p class="leeg">Locatie bepalen…</p></div></section>
     <div class="stapel">
       <section class="paneel das-paneel"><h2>DAS-scholen <span class="meer" id="dasAantal"></span></h2><div id="dasLijst"><p class="leeg">Locatie bepalen…</p></div></section>
-      <section class="paneel"><h2>Andere scholen <span class="meer">OpenStreetMap</span></h2><div id="osmLijst"><p class="leeg">Locatie bepalen…</p></div></section>
+      <section class="paneel"><h2>Andere scholen <span class="meer">OpenStreetMap + aanbestedingen</span></h2><div id="osmLijst"><p class="leeg">Locatie bepalen…</p></div></section>
     </div>
   </div>`;
   $("#straal").onchange = (e) => { zet("paul_straal", Number(e.target.value)); buurtScherm(_, q); };
@@ -421,7 +456,7 @@ async function buurtScherm(_, q) {
   const zonderAdres = S.scholen.length - kandidaten.length - (van ? 1 : 0);
   $("#mijnAantal").textContent = mijn.length ? mijn.length + (mijn.length === 1 ? " school" : " scholen") : "";
   $("#mijnLijst").innerHTML = (mijn.map(({ s, d }) => `<div class="taak"><div class="taak-kop"><a class="taak-naam" href="#/school/${s.id}">${esc(s.naam)}</a><span class="afstand">${fmtKm(d)}</span></div>
-      <div class="taak-sub">${typePil(s.type)} ${s.type === "lead" && dasVan(s) ? dasPil(dasVan(s)) + " " : ""}${esc([stichting(s.stichting_id)?.naam, s.status, s.volgende_datum ? "actie " + fmtDatum(s.volgende_datum) : ""].filter(Boolean).join(" · "))}</div>
+      <div class="taak-sub">${typePil(s.type)} ${s.type === "lead" && dasVan(s) ? dasPil(dasVan(s)) + " " : ""}${contractPil(contractVan(s), { klant: s.type === "klant", dasAlGetoond: !!dasVan(s) })}${esc([stichting(s.stichting_id)?.naam, s.status, s.volgende_datum ? "actie " + fmtDatum(s.volgende_datum) : ""].filter(Boolean).join(" · "))}</div>
       <div class="taak-knoppen"><a class="tk eerste" href="${wazeLink(s)}" target="_blank" rel="noopener">Route (Waze)</a><a class="tk" href="#/school/${s.id}">Openen</a></div></div>`).join("")
     || `<p class="leeg">Geen van je scholen binnen ${km} km.</p>`) + (zonderAdres > 0 ? `<p class="aantal">${zonderAdres} ${zonderAdres === 1 ? "school heeft" : "scholen hebben"} geen adres en ${zonderAdres === 1 ? "telt" : "tellen"} niet mee.</p>` : "");
 
@@ -432,7 +467,7 @@ async function buurtScherm(_, q) {
   $("#dasAantal").textContent = dasHier.length ? dasHier.length + (dasHier.length === 1 ? " school" : " scholen") : "";
   const toonDas = dasHier.slice(0, 30);
   $("#dasLijst").innerHTML = toonDas.map((d) => `<div class="taak"><div class="taak-kop"><span class="taak-naam">${esc(d.naam)}</span><span class="afstand">${fmtKm(d.d)}</span></div>
-      <div class="taak-sub">${dasPil(d)} ${d.soort ? pil("", d.soort) + " " : ""}${esc([d.adres, d.plaats].filter(Boolean).join(", "))}</div>
+      <div class="taak-sub">${dasPil(d)} ${contractPil(contractPerCode.get(d.code), { dasAlGetoond: true })}${d.soort ? pil("", d.soort) + " " : ""}${esc([d.adres, d.plaats].filter(Boolean).join(", "))}</div>
       <div class="taak-knoppen"><button class="tk eerste" data-das-lead="${esc(d.code)}">+ Als lead</button><a class="tk" href="${wazeLink(d)}" target="_blank" rel="noopener">Route (Waze)</a>${d.telefoon ? `<a class="tk" href="tel:${esc(d.telefoon)}">Bellen</a>` : ""}</div></div>`).join("")
     + (dasHier.length > toonDas.length ? `<p class="aantal">Nog ${dasHier.length - toonDas.length} verder weg. Kies een kleinere straal.</p>` : "")
     || `<p class="leeg">Geen DAS-scholen binnen ${km} km${inSysteem.size ? " die nog niet in je systeem staan" : ""}.</p>`;
@@ -457,16 +492,16 @@ async function buurtScherm(_, q) {
   const anders = osm
     .filter((o) => !bekend.some((b) => lijktOp(b.naam, o.naam) && (!b.punt || afstandKm(b.punt, o.punt) < 3)))
     .filter((o) => !DAS.some((d) => d.punt && lijktOp(d.naam, o.naam) && afstandKm(d.punt, o.punt) < 3))
-    .map((o) => ({ ...o, d: afstandKm(punt, o.punt) })).sort((a, b) => a.d - b.d).slice(0, 40);
+    .map((o) => ({ ...o, d: afstandKm(punt, o.punt), c: contractVoorOsm(o, CONTRACT) })).sort((a, b) => a.d - b.d).slice(0, 40);
   $("#osmLijst").innerHTML = anders.map((o) => `<div class="taak" data-osm="${esc(o.osm_id)}"><div class="taak-kop"><span class="taak-naam">${esc(o.naam)}</span><span class="afstand">${fmtKm(o.d)}</span></div>
-      <div class="taak-sub">${o.soort ? pil("", o.soort) + " " : ""}${esc([o.adres, o.plaats].filter(Boolean).join(", ") || "Adres onbekend")}</div>
+      <div class="taak-sub">${contractPil(o.c) || pil("onbekend", "Geen contract bekend") + " "}${o.soort ? pil("", o.soort) + " " : ""}${esc([o.adres, o.plaats].filter(Boolean).join(", ") || "Adres onbekend")}</div>
       <div class="taak-knoppen"><button class="tk eerste" data-osm-lead="${esc(o.osm_id)}">+ Als lead</button><a class="tk" href="${wazeLink(o)}" target="_blank" rel="noopener">Route (Waze)</a>${o.website ? `<a class="tk" href="${esc(/^https?:/i.test(o.website) ? o.website : "https://" + o.website)}" target="_blank" rel="noopener">Website</a>` : ""}</div></div>`).join("")
     || `<p class="leeg">Geen andere scholen gevonden binnen ${km} km.</p>`;
   app.querySelectorAll("[data-osm-lead]").forEach((b) => (b.onclick = async () => {
     const o = anders.find((x) => x.osm_id === b.dataset.osmLead);
     b.disabled = true;
     const n = await bewaar("scholen", { naam: o.naam, type: "lead", status: "Nog benaderen", adres: o.adres, postcode: o.postcode, plaats: o.plaats,
-      notities: "Gevonden via In de buurt (OpenStreetMap)" + (o.website ? "\nWebsite: " + o.website : ""), bron_sleutel: "osm-" + o.osm_id }, true);
+      notities: "Gevonden via In de buurt (OpenStreetMap)" + (o.c ? "\n" + contractTekst(o.c) : "") + (o.website ? "\nWebsite: " + o.website : ""), bron_sleutel: "osm-" + o.osm_id }, true);
     if (adresSleutel(n)) { const c = lees(GEO, {}); c[adresSleutel(n)] = o.punt; zet(GEO, c); }
     meld(`${o.naam} toegevoegd als lead`);
     b.closest(".taak").outerHTML = `<div class="taak"><div class="taak-kop"><a class="taak-naam" href="#/school/${n.id}">${esc(n.naam)}</a><span class="afstand">${fmtKm(o.d)}</span></div><div class="taak-sub">Toegevoegd als lead · <a href="#/school/${n.id}">openen en aanvullen</a></div></div>`;
@@ -700,6 +735,7 @@ function schoolKaart(id) {
     <h1>${esc(s.naam)}</h1>
     <div class="sub">${st ? `<a href="#/stichting/${st.id}">${esc(st.naam)}</a> · ` : ""}${esc(kaartAdres) || "Geen adres"}</div>
     ${s.type === "lead" && dasVan(s) ? `<div class="das-melding">DAS-school: bestuur <b>${esc(dasVan(s).bestuur)}</b> koopt meubilair in via een DAS. Nieuwe inrichting loopt via een minicompetitie.</div>` : ""}
+    ${contractMelding(s)}
     <div class="snel">
       ${tel ? `<a href="tel:${esc(tel)}">Bellen</a>` : ""}${mail ? `<a href="mailto:${esc(mail)}">Mailen</a>` : ""}
       ${kaartAdres ? `<a href="https://waze.com/ul?q=${encodeURIComponent(kaartAdres + ", Nederland")}&navigate=yes" target="_blank" rel="noopener">Route (Waze)</a>` : ""}
@@ -955,7 +991,7 @@ async function start() {
     const ik = await db.sessie();
     if (!ik) { location.href = "/login?terug=" + encodeURIComponent(location.href); return; }
     document.getElementById("wie").textContent = ik.naam || ik.email || "";
-    await Promise.all([laadAlles(), laadDas()]);
+    await Promise.all([laadAlles(), laadDas(), laadContracten()]);
     window.addEventListener("hashchange", route);
     route();
   } catch (e) {
