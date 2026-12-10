@@ -1,6 +1,6 @@
 // paul.vanerumnederland.nl: overzicht, scholen, schoolkaart, stichtingen en kansen.
 import { maakDb, importeer, DEMO } from "./db.js";
-import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
+import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, afstandKm, osmNaarSchool, lijktOp, pdokPunt, adresSleutel, fmtKm, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
 
 const app = document.getElementById("app");
 const S = { stichtingen: [], scholen: [], contacten: [], activiteiten: [], kansen: [] };
@@ -101,9 +101,9 @@ function route() {
   const [pad, query] = (location.hash.slice(1) || "/").split("?");
   const delen = pad.split("/").filter(Boolean);
   const hoofd = delen[0] || "vandaag";
-  document.querySelectorAll("[data-r]").forEach((a) => a.classList.toggle("aan", a.dataset.r === (hoofd === "school" ? "scholen" : hoofd === "stichting" ? "stichtingen" : hoofd === "kans" ? "kansen" : hoofd === "overzicht" ? "vandaag" : hoofd)));
+  document.querySelectorAll("[data-r]").forEach((a) => a.classList.toggle("aan", a.dataset.r === (hoofd === "school" ? "scholen" : hoofd === "stichting" ? "stichtingen" : hoofd === "kans" ? "kansen" : hoofd === "overzicht" || hoofd === "buurt" ? "vandaag" : hoofd)));
   const q = new URLSearchParams(query || "");
-  const scherm = { vandaag: vandaagScherm, overzicht, scholen: scholenLijst, school: schoolKaart, stichtingen: stichtingenLijst, stichting: stichtingKaart, kansen: kansenLijst, kans: kansKaart }[hoofd];
+  const scherm = { vandaag: vandaagScherm, buurt: buurtScherm, overzicht, scholen: scholenLijst, school: schoolKaart, stichtingen: stichtingenLijst, stichting: stichtingKaart, kansen: kansenLijst, kans: kansKaart }[hoofd];
   (scherm || vandaagScherm)(delen[1], q);
   if (!behoudScroll) window.scrollTo(0, 0);
   behoudScroll = false;
@@ -175,7 +175,7 @@ function vandaagScherm() {
   const dagLijst = weekDag ? S.scholen.filter((s) => s.volgende_datum === weekDag) : [];
 
   app.innerHTML = `
-  <div class="titel vandaag-titel"><h1>Vandaag <span class="datum-kop">${esc(langeDatum(vandaag))}</span></h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<a class="knop klein" href="#/overzicht">Cijfers</a><a class="knop klein geel" href="#/school/nieuw">+ School</a></div>
+  <div class="titel vandaag-titel"><h1>Vandaag <span class="datum-kop">${esc(langeDatum(vandaag))}</span></h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<a class="knop klein" href="#/buurt">In de buurt</a><a class="knop klein" href="#/overzicht">Cijfers</a><a class="knop klein geel" href="#/school/nieuw">+ School</a></div>
   <div class="voortgang"><div class="balk"><div style="width:${pct}%"></div></div><span>${p.gedaan} van ${p.totaal} gedaan</span></div>
   <div class="raster vandaag-raster">
     <div class="stapel">
@@ -271,6 +271,141 @@ async function rondAf(s, datum) {
   vandaagOpen = null;
   meld(datum ? `${s.naam}: volgende stap ${fmtDatum(datum)}` : `${s.naam}: afgerond`);
   vandaagScherm();
+}
+
+/* ---------- in de buurt ---------- */
+const PDOK = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free";
+const OVERPASS = "https://overpass-api.de/api/interpreter";
+const GEO = "paul_geo";
+let buurtOsm = { sleutel: null, lijst: null, fout: null };
+
+async function zoekPunt(s) {
+  const sleutel = adresSleutel(s);
+  if (!sleutel) return null;
+  const cache = lees(GEO, {});
+  if (sleutel in cache) return cache[sleutel];
+  const q = [s.adres, s.postcode, s.plaats].filter(Boolean).join(" ");
+  const url = PDOK + "?rows=1&q=" + encodeURIComponent(q) + (s.adres ? "&fq=type:adres" : "");
+  let punt = null;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    punt = pdokPunt(await r.json());
+  } catch (e) {
+    return undefined; // niet onthouden: later opnieuw proberen
+  }
+  const c = lees(GEO, {});
+  c[sleutel] = punt;
+  zet(GEO, c);
+  return punt;
+}
+
+async function puntenVoorScholen(scholen, voortgang) {
+  const uit = new Map();
+  let klaar = 0;
+  const rij = [...scholen];
+  const werker = async () => {
+    while (rij.length) {
+      const s = rij.shift();
+      const p = await zoekPunt(s);
+      if (p) uit.set(s.id, p);
+      voortgang(++klaar, scholen.length);
+    }
+  };
+  await Promise.all([werker(), werker(), werker(), werker()]);
+  return uit;
+}
+
+function mijnLocatie() {
+  return new Promise((ok, nee) => {
+    if (!navigator.geolocation) return nee(new Error("Je browser kan geen locatie geven."));
+    navigator.geolocation.getCurrentPosition((p) => ok([p.coords.latitude, p.coords.longitude]),
+      (e) => nee(new Error(e.code === 1 ? "Geen toestemming voor je locatie. Sta locatie toe voor deze site in je browser." : "Je locatie is niet te bepalen.")),
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 120000 });
+  });
+}
+
+async function osmScholen(punt, km) {
+  const sleutel = punt.map((x) => x.toFixed(3)).join(",") + "|" + km;
+  if (buurtOsm.sleutel === sleutel && buurtOsm.lijst) return buurtOsm.lijst;
+  const vraag = `[out:json][timeout:25];nwr["amenity"="school"](around:${Math.round(km * 1000)},${punt[0]},${punt[1]});out center tags;`;
+  const r = await fetch(OVERPASS, { method: "POST", body: "data=" + encodeURIComponent(vraag), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+  if (!r.ok) throw new Error("OpenStreetMap antwoordt niet (" + r.status + "). Probeer het zo opnieuw.");
+  const lijst = ((await r.json()).elements || []).map(osmNaarSchool).filter(Boolean);
+  buurtOsm = { sleutel, lijst };
+  return lijst;
+}
+
+const wazeLink = (s) => {
+  const adres = [s.adres, s.postcode, s.plaats].filter(Boolean).join(", ");
+  return s.punt && !adres ? `https://waze.com/ul?ll=${s.punt[0]},${s.punt[1]}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(adres + ", Nederland")}&navigate=yes`;
+};
+
+async function buurtScherm(_, q) {
+  const vanId = q.get("school");
+  const van = vanId ? school(vanId) : null;
+  const km = lees("paul_straal", 10);
+  app.innerHTML = `
+  <a class="terug" href="${van ? "#/school/" + van.id : "#/"}">← ${van ? esc(van.naam) : "Vandaag"}</a>
+  <div class="titel"><h1>In de buurt</h1>
+    <select id="straal" aria-label="Straal" class="straal">${opties([2, 5, 10, 15, 25].map((n) => [String(n), "binnen " + n + " km"]), String(km))}</select>
+    ${van ? `<a class="knop klein" href="#/buurt">Mijn locatie</a>` : ""}</div>
+  <p class="aantal" id="buurtWaar">${van ? "Rond " + esc(van.naam) + (van.plaats ? ", " + esc(van.plaats) : "") : "Rond je huidige locatie"}</p>
+  <div class="raster">
+    <section class="paneel"><h2>Jouw scholen <span class="meer" id="mijnAantal"></span></h2><div id="mijnLijst"><p class="leeg">Locatie bepalen…</p></div></section>
+    <section class="paneel"><h2>Andere scholen <span class="meer">OpenStreetMap</span></h2><div id="osmLijst"><p class="leeg">Locatie bepalen…</p></div></section>
+  </div>`;
+  $("#straal").onchange = (e) => { zet("paul_straal", Number(e.target.value)); buurtScherm(_, q); };
+  const nogHier = () => location.hash.startsWith("#/buurt");
+
+  let punt;
+  try {
+    punt = van ? await zoekPunt(van) : await mijnLocatie();
+    if (!punt) throw new Error(van ? "Het adres van " + van.naam + " is niet gevonden. Controleer adres en postcode op de schoolkaart." : "Geen locatie.");
+  } catch (e) {
+    if (!nogHier()) return;
+    $("#mijnLijst").innerHTML = $("#osmLijst").innerHTML = `<p class="leeg">${esc(e.message)}</p>`;
+    return;
+  }
+  if (!nogHier()) return;
+
+  // Andere scholen ophalen terwijl we onze eigen adressen opzoeken
+  const osmBelofte = osmScholen(punt, km).catch((e) => ({ fout: e.message }));
+  const kandidaten = S.scholen.filter((s) => s.id !== vanId && adresSleutel(s));
+  const punten = await puntenVoorScholen(kandidaten, (n, tot) => {
+    const el = document.getElementById("mijnLijst");
+    if (el && n < tot) el.innerHTML = `<p class="leeg">Adressen opzoeken (${n} van ${tot})…</p>`;
+  });
+  if (!nogHier()) return;
+  const mijn = kandidaten.filter((s) => punten.has(s.id)).map((s) => ({ s, d: afstandKm(punt, punten.get(s.id)) }))
+    .filter((x) => x.d <= km).sort((a, b) => a.d - b.d);
+  const zonderAdres = S.scholen.length - kandidaten.length - (van ? 1 : 0);
+  $("#mijnAantal").textContent = mijn.length ? mijn.length + (mijn.length === 1 ? " school" : " scholen") : "";
+  $("#mijnLijst").innerHTML = (mijn.map(({ s, d }) => `<div class="taak"><div class="taak-kop"><a class="taak-naam" href="#/school/${s.id}">${esc(s.naam)}</a><span class="afstand">${fmtKm(d)}</span></div>
+      <div class="taak-sub">${typePil(s.type)} ${esc([stichting(s.stichting_id)?.naam, s.status, s.volgende_datum ? "actie " + fmtDatum(s.volgende_datum) : ""].filter(Boolean).join(" · "))}</div>
+      <div class="taak-knoppen"><a class="tk eerste" href="${wazeLink(s)}" target="_blank" rel="noopener">Route (Waze)</a><a class="tk" href="#/school/${s.id}">Openen</a></div></div>`).join("")
+    || `<p class="leeg">Geen van je scholen binnen ${km} km.</p>`) + (zonderAdres > 0 ? `<p class="aantal">${zonderAdres} ${zonderAdres === 1 ? "school heeft" : "scholen hebben"} geen adres en ${zonderAdres === 1 ? "telt" : "tellen"} niet mee.</p>` : "");
+
+  const osm = await osmBelofte;
+  if (!nogHier()) return;
+  if (osm.fout) { $("#osmLijst").innerHTML = `<p class="leeg">${esc(osm.fout)}</p>`; return; }
+  const bekend = S.scholen.map((s) => ({ naam: s.naam, punt: punten.get(s.id) || (s.id === vanId ? punt : null) }));
+  const anders = osm
+    .filter((o) => !bekend.some((b) => lijktOp(b.naam, o.naam) && (!b.punt || afstandKm(b.punt, o.punt) < 3)))
+    .map((o) => ({ ...o, d: afstandKm(punt, o.punt) })).sort((a, b) => a.d - b.d).slice(0, 40);
+  $("#osmLijst").innerHTML = anders.map((o) => `<div class="taak" data-osm="${esc(o.osm_id)}"><div class="taak-kop"><span class="taak-naam">${esc(o.naam)}</span><span class="afstand">${fmtKm(o.d)}</span></div>
+      <div class="taak-sub">${o.soort ? pil("", o.soort) + " " : ""}${esc([o.adres, o.plaats].filter(Boolean).join(", ") || "Adres onbekend")}</div>
+      <div class="taak-knoppen"><button class="tk eerste" data-osm-lead="${esc(o.osm_id)}">+ Als lead</button><a class="tk" href="${wazeLink(o)}" target="_blank" rel="noopener">Route (Waze)</a>${o.website ? `<a class="tk" href="${esc(/^https?:/i.test(o.website) ? o.website : "https://" + o.website)}" target="_blank" rel="noopener">Website</a>` : ""}</div></div>`).join("")
+    || `<p class="leeg">Geen andere scholen gevonden binnen ${km} km.</p>`;
+  app.querySelectorAll("[data-osm-lead]").forEach((b) => (b.onclick = async () => {
+    const o = anders.find((x) => x.osm_id === b.dataset.osmLead);
+    b.disabled = true;
+    const n = await bewaar("scholen", { naam: o.naam, type: "lead", status: "Nog benaderen", adres: o.adres, postcode: o.postcode, plaats: o.plaats,
+      notities: "Gevonden via In de buurt (OpenStreetMap)" + (o.website ? "\nWebsite: " + o.website : ""), bron_sleutel: "osm-" + o.osm_id }, true);
+    if (adresSleutel(n)) { const c = lees(GEO, {}); c[adresSleutel(n)] = o.punt; zet(GEO, c); }
+    meld(`${o.naam} toegevoegd als lead`);
+    b.closest(".taak").outerHTML = `<div class="taak"><div class="taak-kop"><a class="taak-naam" href="#/school/${n.id}">${esc(n.naam)}</a><span class="afstand">${fmtKm(o.d)}</span></div><div class="taak-sub">Toegevoegd als lead · <a href="#/school/${n.id}">openen en aanvullen</a></div></div>`;
+  }));
 }
 
 /* ---------- overzicht ---------- */
@@ -461,6 +596,7 @@ function schoolKaart(id) {
     <div class="snel">
       ${tel ? `<a href="tel:${esc(tel)}">Bellen</a>` : ""}${mail ? `<a href="mailto:${esc(mail)}">Mailen</a>` : ""}
       ${kaartAdres ? `<a href="https://waze.com/ul?q=${encodeURIComponent(kaartAdres + ", Nederland")}&navigate=yes" target="_blank" rel="noopener">Route (Waze)</a>` : ""}
+      ${kaartAdres ? `<a href="#/buurt?school=${s.id}">In de buurt</a>` : ""}
       ${s.type === "lead" ? `<button class="geel" id="maakKlant">Lead → klant</button>` : ""}
     </div>
   </div>

@@ -199,3 +199,8 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
   .taak.open { margin: 0 -14px; padding: 12px 14px; }
   .instelling { justify-content: flex-start; }
 }
+
+/* in de buurt */
+.straal { width: auto; min-height: 36px; }
+.afstand { font-size: 13px; color: var(--zacht); white-space: nowrap; font-weight: 700; }
+#mijnLijst > .taak:first-child, #osmLijst > .taak:first-child { border-top: 0; }

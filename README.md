@@ -17,6 +17,13 @@ Werkt op telefoon en op een groot scherm.
 | `supabase/schema.sql` | Tabellen `crm_*` en de toegangsregels |
 | `docs/superpowers/` | Ontwerp en bouwplan |
 
+## In de buurt
+
+Vanaf een schoolkaart (rond die school) of vanaf Vandaag (rond je gps-locatie). Adressen worden omgezet naar
+coördinaten met de PDOK Locatieserver (overheid, gratis) en in de browser onthouden. Andere scholen komen uit
+OpenStreetMap (Overpass API); scholen die al in het systeem staan worden eruit gefilterd. Er gaan alleen adressen
+en coördinaten naar deze diensten, geen namen van contactpersonen of notities.
+
 ## Hoe de toegang werkt
 
 - Inloggen gaat via **account.vanerumnederland.nl** (Worker `vanerum-portaal`). De Worker vraagt via de service binding

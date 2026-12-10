@@ -144,3 +144,59 @@ export function dagplan(scholen, kansen, vandaag, opties = {}) {
   const open_ = telaat.length + vandaagLijst.length + nieuw.length;
   return { telaat, vandaag: vandaagLijst, nieuw, stil, kansenNieuw, kansenSluitend, week, gedaan: gedaanVandaag, totaal: gedaanVandaag + open_ };
 }
+
+/* ---------- in de buurt ---------- */
+
+/** Afstand in km tussen twee punten [breedte, lengte] (haversine). */
+export function afstandKm([la1, lo1], [la2, lo2]) {
+  const r = (x) => (x * Math.PI) / 180;
+  const a = Math.sin(r(la2 - la1) / 2) ** 2 + Math.cos(r(la1)) * Math.cos(r(la2)) * Math.sin(r(lo2 - lo1) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+const km1 = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+export const fmtKm = (d) => (d < 1 ? Math.round(d * 100) * 10 + " m" : d < 10 ? km1.format(d) + " km" : Math.round(d) + " km");
+
+/** Punt uit een antwoord van de PDOK Locatieserver: "POINT(lengte breedte)" → [breedte, lengte]. */
+export function pdokPunt(antwoord) {
+  const doc = antwoord?.response?.docs?.[0];
+  const m = doc?.centroide_ll?.match(/POINT\(([-\d.]+) ([-\d.]+)\)/);
+  return m ? [Number(m[2]), Number(m[1])] : null;
+}
+
+/** Vaste sleutel voor een adres, om opgezochte punten te onthouden. */
+export function adresSleutel(s) {
+  const pc = String(s.postcode || "").replace(/\s/g, "").toUpperCase();
+  const delen = [String(s.adres || "").trim().toLowerCase(), pc, pc ? "" : String(s.plaats || "").trim().toLowerCase()].filter(Boolean);
+  return s.adres || pc ? delen.join("|") : null;
+}
+
+/** School uit OpenStreetMap (Overpass, "out center tags") naar ons formaat; zonder naam → null. */
+export function osmNaarSchool(el) {
+  const t = el.tags || {};
+  if (!t.name) return null;
+  const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+  if (lat == null || lon == null) return null;
+  return {
+    osm_id: el.type + "/" + el.id, naam: t.name,
+    adres: [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(" ") || null,
+    postcode: t["addr:postcode"] || null, plaats: t["addr:city"] || null,
+    soort: t["isced:level"] === "1" || /basis|obs|cbs|kindcentrum|ikc|kc /i.test(t.name) ? "PO" : /college|lyceum|gymnasium|vmbo|havo|vwo/i.test(t.name) ? "VO" : t["isced:level"] ? "VO/MBO" : null,
+    website: t.website || t["contact:website"] || null, punt: [lat, lon],
+  };
+}
+
+const VOORVOEGSELS = /^(obs|cbs|rkbs|pcbs|kbs|ikc|kc|bs|sbo|so|vso|o\.b\.s\.|c\.b\.s\.|basisschool|kindcentrum|integraal kindcentrum|openbare basisschool|christelijke basisschool|school|de|het|'t)\s+/;
+const kern = (n) => {
+  let s = String(n || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[‘’`´]/g, "'").replace(/[^a-z0-9' ]/g, " ").replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 4; i++) s = s.replace(VOORVOEGSELS, "");
+  return s.trim();
+};
+/** Is dit (vrijwel) dezelfde school? Vergelijkt de naam zonder voorvoegsels als OBS, KC, De. */
+export function lijktOp(a, b) {
+  const x = kern(a), y = kern(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [kort, lang] = x.length <= y.length ? [x, y] : [y, x];
+  return kort.length >= 6 && lang.startsWith(kort) && lang.length - kort.length <= 4;
+}
