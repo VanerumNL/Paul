@@ -275,7 +275,13 @@ async function rondAf(s, datum) {
 
 /* ---------- in de buurt ---------- */
 const PDOK = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free";
-const OVERPASS = "https://overpass-api.de/api/interpreter";
+// Openbare OpenStreetMap-servers (zelfde gegevens). Is er één druk (502/504), dan probeert de app de volgende.
+const OVERPASS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+];
 const GEO = "paul_geo";
 let buurtOsm = { sleutel: null, lijst: null, fout: null };
 
@@ -329,11 +335,24 @@ async function osmScholen(punt, km) {
   const sleutel = punt.map((x) => x.toFixed(3)).join(",") + "|" + km;
   if (buurtOsm.sleutel === sleutel && buurtOsm.lijst) return buurtOsm.lijst;
   const vraag = `[out:json][timeout:25];nwr["amenity"="school"](around:${Math.round(km * 1000)},${punt[0]},${punt[1]});out center tags;`;
-  const r = await fetch(OVERPASS, { method: "POST", body: "data=" + encodeURIComponent(vraag), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-  if (!r.ok) throw new Error("OpenStreetMap antwoordt niet (" + r.status + "). Probeer het zo opnieuw.");
-  const lijst = ((await r.json()).elements || []).map(osmNaarSchool).filter(Boolean);
-  buurtOsm = { sleutel, lijst };
-  return lijst;
+  let laatste = "";
+  for (const server of OVERPASS) {
+    const stop = new AbortController();
+    const klok = setTimeout(() => stop.abort(), 20000);
+    try {
+      const r = await fetch(server, { method: "POST", body: "data=" + encodeURIComponent(vraag), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: stop.signal });
+      if (!r.ok) { laatste = String(r.status); continue; }
+      const data = await r.json();
+      const lijst = (data.elements || []).map(osmNaarSchool).filter(Boolean);
+      buurtOsm = { sleutel, lijst };
+      return lijst;
+    } catch (e) {
+      laatste = e.name === "AbortError" ? "te traag" : "geen verbinding";
+    } finally {
+      clearTimeout(klok);
+    }
+  }
+  throw new Error(`OpenStreetMap is nu op alle servers druk (${laatste}). Probeer het over een paar minuten opnieuw.`);
 }
 
 const wazeLink = (s) => {
@@ -388,7 +407,11 @@ async function buurtScherm(_, q) {
 
   const osm = await osmBelofte;
   if (!nogHier()) return;
-  if (osm.fout) { $("#osmLijst").innerHTML = `<p class="leeg">${esc(osm.fout)}</p>`; return; }
+  if (osm.fout) {
+    $("#osmLijst").innerHTML = `<p class="leeg">${esc(osm.fout)}</p><div class="acties"><button class="knop klein" id="osmOpnieuw">Opnieuw proberen</button></div>`;
+    $("#osmOpnieuw").onclick = () => buurtScherm(_, q);
+    return;
+  }
   const bekend = S.scholen.map((s) => ({ naam: s.naam, punt: punten.get(s.id) || (s.id === vanId ? punt : null) }));
   const anders = osm
     .filter((o) => !bekend.some((b) => lijktOp(b.naam, o.naam) && (!b.punt || afstandKm(b.punt, o.punt) < 3)))
