@@ -204,3 +204,6 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
 .straal { width: auto; min-height: 36px; }
 .afstand { font-size: 13px; color: var(--zacht); white-space: nowrap; font-weight: 700; }
 #mijnLijst > .taak:first-child, #osmLijst > .taak:first-child { border-top: 0; }
+.pil.das { background: #ece4ec; color: #4a2f4a; font-weight: 700; }
+.das-paneel { border-top: 4px solid var(--lila); }
+.das-melding { margin-top: 10px; background: #3a2f3a; border-left: 4px solid var(--lila); padding: 8px 12px; font-size: 14px; color: #fff; }

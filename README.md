@@ -24,6 +24,13 @@ coördinaten met de PDOK Locatieserver (overheid, gratis) en in de browser ontho
 OpenStreetMap (Overpass API); scholen die al in het systeem staan worden eruit gefilterd. Er gaan alleen adressen
 en coördinaten naar deze diensten, geen namen van contactpersonen of notities.
 
+## DAS-scholen
+
+`public/data/das-scholen.json`: 604 scholen van 45 besturen die meubilair inkopen via een DAS (OIG Meubilair PO en de
+DAS-systemen uit Scholen & Aanbestedingen), met adres en coördinaten uit de DUO-scholenlijst. Gebruikt in *In de buurt*
+(eigen blok, label DAS) en op de pagina *DAS-scholen* (via Stichtingen). Een klant krijgt geen DAS-label; een lead wel,
+ook op de schoolkaart. Alleen bereikbaar na inloggen.
+
 ## Hoe de toegang werkt
 
 - Inloggen gaat via **account.vanerumnederland.nl** (Worker `vanerum-portaal`). De Worker vraagt via de service binding

@@ -44,3 +44,15 @@ test("lijktOp herkent dezelfde school ondanks voorvoegsels en hoofdletters", () 
   assert.ok(!lijktOp("De Regenboog", "De Regenboogvis Academie Twente"));
   assert.ok(!lijktOp("Lyceum Elst", "Lorentz Lyceum"));
 });
+
+test("dasMatch: zelfde school op postcode en naam, of op naam dichtbij", async () => {
+  const { dasMatch } = await import("../public/logica.js");
+  const das = [
+    { code: "06EP00", naam: "Kindcentrum Kornalijn", postcode: "7941 HN", plaats: "Meppel", bestuur: "Florion", punt: [52.69, 6.19] },
+    { code: "11AA00", naam: "OBS De Regenboog", postcode: "1234 AB", plaats: "Houten", bestuur: "Openbaar Onderwijs Houten", punt: [52.03, 5.17] },
+  ];
+  assert.equal(dasMatch({ naam: "KC Kornalijn", postcode: "7941HN" }, das)?.bestuur, "Florion");
+  assert.equal(dasMatch({ naam: "De Regenboog", postcode: null, plaats: "Houten" }, das)?.code, "11AA00");
+  assert.equal(dasMatch({ naam: "De Regenboog", plaats: "Tiel", postcode: "4005 VH" }, das), null, "andere plaats, andere school");
+  assert.equal(dasMatch({ naam: "Iets Anders", postcode: "7941 HN" }, das), null);
+});

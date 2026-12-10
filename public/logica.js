@@ -200,3 +200,15 @@ export function lijktOp(a, b) {
   const [kort, lang] = x.length <= y.length ? [x, y] : [y, x];
   return kort.length >= 6 && lang.startsWith(kort) && lang.length - kort.length <= 4;
 }
+
+/** Zoek een school uit het systeem in de DAS-lijst: zelfde postcode en lijkende naam, of lijkende naam in dezelfde plaats. */
+export function dasMatch(s, dasScholen) {
+  const pc = String(s.postcode || "").replace(/\s/g, "").toUpperCase();
+  const plaats = String(s.plaats || "").toLowerCase().replace(/^'s[ -]?/, "");
+  return dasScholen.find((d) => {
+    if (!lijktOp(d.naam, s.naam)) return false;
+    const dpc = String(d.postcode || "").replace(/\s/g, "").toUpperCase();
+    if (pc && dpc) return pc === dpc;
+    return plaats && String(d.plaats || "").toLowerCase().replace(/^'s[ -]?/, "") === plaats;
+  }) || null;
+}
