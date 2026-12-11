@@ -1,6 +1,6 @@
 // paul.vanerumnederland.nl: overzicht, scholen, schoolkaart, stichtingen en kansen.
 import { maakDb, importeer, DEMO } from "./db.js";
-import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, afstandKm, osmNaarSchool, lijktOp, pdokPunt, adresSleutel, fmtKm, dasMatch, contractVoorOsm, contractLabel, kortLev, kansPlaats, zoekLinks, pdokWoonplaats, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
+import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, afstandKm, osmNaarSchool, lijktOp, pdokPunt, adresSleutel, fmtKm, dasMatch, contractVoorOsm, contractLabel, kortLev, kansPlaats, zoekLinks, pdokWoonplaats, afstandTotLijn, osrmLijn, rechteLijn, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
 
 const app = document.getElementById("app");
 const S = { stichtingen: [], scholen: [], contacten: [], activiteiten: [], kansen: [] };
@@ -101,9 +101,9 @@ function route() {
   const [pad, query] = (location.hash.slice(1) || "/").split("?");
   const delen = pad.split("/").filter(Boolean);
   const hoofd = delen[0] || "vandaag";
-  document.querySelectorAll("[data-r]").forEach((a) => a.classList.toggle("aan", a.dataset.r === (hoofd === "school" ? "scholen" : hoofd === "stichting" ? "stichtingen" : hoofd === "kans" ? "kansen" : hoofd === "overzicht" || hoofd === "buurt" ? "vandaag" : hoofd === "das" ? "stichtingen" : hoofd)));
+  document.querySelectorAll("[data-r]").forEach((a) => a.classList.toggle("aan", a.dataset.r === (hoofd === "school" ? "scholen" : hoofd === "stichting" ? "stichtingen" : hoofd === "kans" ? "kansen" : hoofd === "overzicht" || hoofd === "buurt" || hoofd === "route" ? "vandaag" : hoofd === "das" ? "stichtingen" : hoofd)));
   const q = new URLSearchParams(query || "");
-  const scherm = { vandaag: vandaagScherm, buurt: buurtScherm, das: dasScherm, overzicht, scholen: scholenLijst, school: schoolKaart, stichtingen: stichtingenLijst, stichting: stichtingKaart, kansen: kansenLijst, kans: kansKaart }[hoofd];
+  const scherm = { vandaag: vandaagScherm, buurt: buurtScherm, route: routeScherm, das: dasScherm, overzicht, scholen: scholenLijst, school: schoolKaart, stichtingen: stichtingenLijst, stichting: stichtingKaart, kansen: kansenLijst, kans: kansKaart }[hoofd];
   (scherm || vandaagScherm)(delen[1], q);
   if (!behoudScroll) window.scrollTo(0, 0);
   behoudScroll = false;
@@ -175,7 +175,7 @@ function vandaagScherm() {
   const dagLijst = weekDag ? S.scholen.filter((s) => s.volgende_datum === weekDag) : [];
 
   app.innerHTML = `
-  <div class="titel vandaag-titel"><h1>Vandaag <span class="datum-kop">${esc(langeDatum(vandaag))}</span></h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<a class="knop klein" href="#/buurt">In de buurt</a><a class="knop klein" href="#/overzicht">Cijfers</a><a class="knop klein geel" href="#/school/nieuw">+ School</a></div>
+  <div class="titel vandaag-titel"><h1>Vandaag <span class="datum-kop">${esc(langeDatum(vandaag))}</span></h1>${DEMO ? '<span class="demo">Demostand</span>' : ""}<a class="knop klein" href="#/buurt">In de buurt</a><a class="knop klein" href="#/route">Langs de route</a><a class="knop klein" href="#/overzicht">Cijfers</a><a class="knop klein geel" href="#/school/nieuw">+ School</a></div>
   <div class="voortgang"><div class="balk"><div style="width:${pct}%"></div></div><span>${p.gedaan} van ${p.totaal} gedaan</span></div>
   <div class="raster vandaag-raster">
     <div class="stapel">
@@ -442,7 +442,7 @@ async function buurtScherm(_, q) {
   <a class="terug" href="${van ? "#/school/" + van.id : "#/"}">← ${van ? esc(van.naam) : "Vandaag"}</a>
   <div class="titel"><h1>In de buurt</h1>
     <select id="straal" aria-label="Straal" class="straal">${opties([2, 5, 10, 15, 25].map((n) => [String(n), "binnen " + n + " km"]), String(km))}</select>
-    ${van ? `<a class="knop klein" href="#/buurt">Mijn locatie</a>` : ""}</div>
+    ${van ? `<a class="knop klein" href="#/buurt">Mijn locatie</a>` : ""}<a class="knop klein geel" href="#/route${van ? "?school=" + van.id : ""}">Langs de route terug</a></div>
   <p class="aantal" id="buurtWaar">${van ? "Rond " + esc(van.naam) + (van.plaats ? ", " + esc(van.plaats) : "") : "Rond je huidige locatie"}</p>
   <div class="raster">
     <div class="stapel">
@@ -563,6 +563,146 @@ async function kansenInBuurt(punt, km, nogHier) {
       ${k.notities ? `<div class="taak-sub kans-tip">${esc(k.notities.split("\n").slice(-1)[0])}</div>` : ""}
       <div class="taak-knoppen"><a class="tk eerste" href="#/kans/${k.id}">Openen</a>${k.bron_url ? `<a class="tk" href="${esc(k.bron_url)}" target="_blank" rel="noopener">Bron</a>` : ""}</div></div>`).join("")
     || `<p class="leeg">Geen open kansen binnen ${km} km.${plaatsen.length > punten.size ? " Niet alle plaatsen konden worden opgezocht." : ""}</p>`;
+}
+
+/* ---------- langs de route ---------- */
+const OSRM = "https://router.project-osrm.org/route/v1/driving/";
+const KANTOOR = "Edisonweg 1A, 3404 LA IJsselstein";
+
+async function adresPunt(tekst) {
+  const sleutel = "tekst|" + tekst.toLowerCase().replace(/\s+/g, " ").trim();
+  const cache = lees(GEO, {});
+  if (sleutel in cache) return cache[sleutel];
+  let punt = null;
+  try {
+    const r = await fetch(PDOK + "?rows=1&q=" + encodeURIComponent(tekst));
+    if (!r.ok) throw new Error(r.status);
+    punt = pdokPunt(await r.json());
+  } catch (e) { return undefined; }
+  if (punt) { const c = lees(GEO, {}); c[sleutel] = punt; zet(GEO, c); }
+  return punt;
+}
+
+async function rijroute(a, b) {
+  const stop = new AbortController();
+  const klok = setTimeout(() => stop.abort(), 15000);
+  try {
+    const r = await fetch(`${OSRM}${a[1]},${a[0]};${b[1]},${b[0]}?overview=simplified&geometries=geojson`, { signal: stop.signal });
+    const route = r.ok ? osrmLijn(await r.json()) : null;
+    return route || rechteLijn(a, b);
+  } catch (e) {
+    return rechteLijn(a, b);
+  } finally { clearTimeout(klok); }
+}
+
+const ROUTE_SOORTEN = [["klant", "Klanten"], ["lead", "Leads"], ["kans", "Kansen"], ["contract", "Contract loopt af"], ["das", "DAS-scholen"]];
+
+async function routeScherm(_, q) {
+  const vanId = q.get("school");
+  const van = vanId ? school(vanId) : null;
+  const naar = q.get("naar") || lees("paul_route_naar", KANTOOR);
+  const breed = lees("paul_route_breed", 3);
+  const aan = lees("paul_route_soorten", ["klant", "lead", "kans", "contract"]);
+  app.innerHTML = `
+  <a class="terug" href="${van ? "#/school/" + van.id : "#/"}">← ${van ? esc(van.naam) : "Vandaag"}</a>
+  <div class="titel"><h1>Langs de route</h1></div>
+  <form class="paneel route-form" id="routeForm">
+    <div class="velden">
+      <label>Van<input value="${esc(van ? van.naam + (van.plaats ? ", " + van.plaats : "") : "Mijn locatie")}" disabled></label>
+      <label>Naar<input id="naar" value="${esc(naar)}" list="naarLijst" placeholder="Adres, postcode of plaats" autocomplete="off">
+        <datalist id="naarLijst"><option value="${esc(KANTOOR)}">Kantoor Vanerum</option></datalist></label>
+      <label>Hoe ver van de route<select id="breed">${opties([1, 2, 3, 5, 10].map((n) => [String(n), "tot " + n + " km"]), String(breed))}</select></label>
+    </div>
+    <div class="route-soorten">${ROUTE_SOORTEN.map(([k, l]) => `<label class="vink"><input type="checkbox" value="${k}" ${aan.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
+    <div class="acties"><button class="knop geel" type="submit">Route zoeken</button><button class="knop klein" type="button" id="naarKantoor">Naar kantoor</button></div>
+  </form>
+  <p class="aantal" id="routeInfo">Route bepalen…</p>
+  <section class="paneel" id="routeLijst"><p class="leeg">Even geduld…</p></section>`;
+  const nogHier = () => location.hash.startsWith("#/route");
+  const opnieuw = () => {
+    zet("paul_route_naar", $("#naar").value.trim() || KANTOOR);
+    zet("paul_route_breed", Number($("#breed").value));
+    zet("paul_route_soorten", [...app.querySelectorAll(".route-soorten input:checked")].map((i) => i.value));
+    routeScherm(_, q);
+  };
+  $("#routeForm").onsubmit = (e) => { e.preventDefault(); opnieuw(); };
+  $("#breed").onchange = opnieuw;
+  app.querySelectorAll(".route-soorten input").forEach((i) => (i.onchange = opnieuw));
+  $("#naarKantoor").onclick = () => { $("#naar").value = KANTOOR; opnieuw(); };
+  const fout = (m) => { if (nogHier()) { $("#routeInfo").textContent = ""; $("#routeLijst").innerHTML = `<p class="leeg">${esc(m)}</p>`; } };
+
+  let start, eind;
+  try {
+    start = van ? await zoekPunt(van) : await mijnLocatie();
+    if (!start) return fout(van ? "Het adres van " + van.naam + " is niet gevonden. Controleer adres en postcode op de schoolkaart." : "Geen locatie.");
+  } catch (e) { return fout(e.message); }
+  eind = await adresPunt(naar);
+  if (!nogHier()) return;
+  if (!eind) return fout(eind === null ? `"${naar}" is niet gevonden. Probeer een postcode of plaatsnaam.` : "Het adres kan nu niet worden opgezocht. Probeer het zo opnieuw.");
+  const route = await rijroute(start, eind);
+  if (!nogHier()) return;
+  $("#routeInfo").innerHTML = `${esc(String(route.km).replace(".", ","))} km${route.minuten ? " · ca. " + route.minuten + " min" : ""}${route.recht ? " · <b>routeserver niet bereikbaar, ik reken met een rechte lijn</b>" : ""} · <a href="https://waze.com/ul?ll=${eind[0]},${eind[1]}&navigate=yes" target="_blank" rel="noopener">Route naar ${esc(naar)} (Waze)</a>`;
+
+  const items = [];
+  // "na x km" omrekenen naar weg-km (de vereenvoudigde lijn is korter dan de echte weg)
+  const lijnKm = afstandTotLijn(route.lijn[route.lijn.length - 1], route.lijn).langs;
+  const schaal = lijnKm > 0 ? route.km / lijnKm : 1;
+  const bij = (punt) => { const r = afstandTotLijn(punt, route.lijn); return r.d <= breed ? { d: r.d, langs: r.langs * schaal } : null; };
+  // eigen scholen
+  if (aan.includes("klant") || aan.includes("lead")) {
+    const kandidaten = S.scholen.filter((s) => s.id !== vanId && aan.includes(s.type === "klant" ? "klant" : "lead") && adresSleutel(s));
+    const punten = await puntenVoorScholen(kandidaten, (n, tot) => { const el = document.getElementById("routeLijst"); if (el && n < tot) el.innerHTML = `<p class="leeg">Adressen opzoeken (${n} van ${tot})…</p>`; });
+    for (const s of kandidaten) { const r = punten.has(s.id) && bij(punten.get(s.id)); if (r) items.push({ soort: s.type === "klant" ? "klant" : "lead", s, ...r }); }
+  }
+  if (aan.includes("kans")) {
+    const open = S.kansen.filter((k) => !KLAAR.has(k.status) && kansPlaats(k));
+    const pts = new Map();
+    await Promise.all([...new Set(open.map(kansPlaats))].map(async (p) => { const pt = await plaatsPunt(p); if (pt) pts.set(p, pt); }));
+    for (const k of open) { const r = pts.has(kansPlaats(k)) && bij(pts.get(kansPlaats(k))); if (r) items.push({ soort: "kans", k, ...r }); }
+  }
+  const inSysteemDas = new Set(S.scholen.map((s) => dasVan(s)?.code).filter(Boolean));
+  const inSysteemContract = new Set(S.scholen.map((s) => contractVan(s)?.code).filter(Boolean));
+  if (aan.includes("das")) for (const d of DAS) { const r = d.punt && !inSysteemDas.has(d.code) && bij(d.punt); if (r) items.push({ soort: "das", o: d, ...r }); }
+  if (aan.includes("contract")) {
+    const v = vandaagIso();
+    for (const c of CONTRACT) {
+      if (c.status === "das" || inSysteemContract.has(c.code) || contractLabel(c, v).klasse !== "afloop") continue;
+      const r = c.punt && bij(c.punt);
+      if (r) items.push({ soort: "contract", o: c, ...r });
+    }
+  }
+  if (!nogHier()) return;
+  items.sort((a, b) => a.langs - b.langs);
+  const omweg = (x) => `na ${fmtKm(x.langs)} · ${x.d < 0.3 ? "aan de route" : fmtKm(x.d) + " van de route"}`;
+  const rij = (x) => {
+    if (x.soort === "klant" || x.soort === "lead") { const s = x.s;
+      return `<div class="taak"><div class="taak-kop"><a class="taak-naam" href="#/school/${s.id}">${esc(s.naam)}</a><span class="afstand">${omweg(x)}</span></div>
+      <div class="taak-sub">${typePil(s.type)} ${s.type === "lead" && dasVan(s) ? dasPil(dasVan(s)) + " " : ""}${contractPil(contractVan(s), { klant: s.type === "klant", dasAlGetoond: !!dasVan(s) })}${esc([s.plaats, s.status, s.volgende_datum ? "actie " + fmtDatum(s.volgende_datum) : ""].filter(Boolean).join(" · "))}</div>
+      <div class="taak-knoppen"><a class="tk eerste" href="${wazeLink(s)}" target="_blank" rel="noopener">Waze</a>${s.telefoon ? `<a class="tk" href="tel:${esc(s.telefoon)}">Bellen</a>` : ""}<a class="tk" href="#/school/${s.id}">Openen</a></div></div>`; }
+    if (x.soort === "kans") { const k = x.k;
+      return `<div class="taak"><div class="taak-kop"><a class="taak-naam" href="#/kans/${k.id}">${esc(k.titel)}</a><span class="afstand">${omweg(x)}</span></div>
+      <div class="taak-sub">${pil("bouw", "Kans" + (k.soort ? " · " + k.soort : ""))} ${esc([k.organisatie, kansPlaats(k), k.status, k.sluitdatum ? "sluit " + fmtDatum(k.sluitdatum) : ""].filter(Boolean).join(" · "))}</div>
+      <div class="taak-knoppen"><a class="tk eerste" href="#/kans/${k.id}">Openen</a>${k.bron_url ? `<a class="tk" href="${esc(k.bron_url)}" target="_blank" rel="noopener">Bron</a>` : ""}</div></div>`; }
+    const o = x.o;
+    return `<div class="taak"><div class="taak-kop"><span class="taak-naam">${esc(o.naam)}</span><span class="afstand">${omweg(x)}</span></div>
+      <div class="taak-sub">${x.soort === "das" ? dasPil(o) + " " : ""}${contractPil(x.soort === "das" ? contractPerCode.get(o.code) : o, { dasAlGetoond: x.soort === "das" })}${esc([o.adres, o.plaats].filter(Boolean).join(", "))}</div>
+      <div class="taak-knoppen"><button class="tk eerste" data-route-lead="${esc(x.soort + ":" + o.code)}">+ Als lead</button><a class="tk" href="${wazeLink(o)}" target="_blank" rel="noopener">Waze</a></div></div>`;
+  };
+  const MAX = 80;
+  $("#routeLijst").innerHTML = items.length
+    ? `<h2>${items.length} ${items.length === 1 ? "adres" : "adressen"} langs de route <span class="meer">op volgorde van de rit</span></h2>` + items.slice(0, MAX).map(rij).join("") + (items.length > MAX ? `<p class="aantal">Nog ${items.length - MAX} verder. Kies een kleinere afstand tot de route.</p>` : "")
+    : `<p class="leeg">Niets gevonden binnen ${breed} km van de route. Kies een grotere afstand of zet meer soorten aan.</p>`;
+  app.querySelectorAll("[data-route-lead]").forEach((b) => (b.onclick = async () => {
+    const [soort, code] = b.dataset.routeLead.split(":");
+    const o = soort === "das" ? DAS.find((d) => d.code === code) : CONTRACT.find((c) => c.code === code);
+    b.disabled = true;
+    const notitie = soort === "das" ? `DAS-school: bestuur ${o.bestuur} koopt meubilair in via een DAS (minicompetitie).` : contractTekst(o);
+    const n = await bewaar("scholen", { naam: o.naam, type: "lead", status: "Nog benaderen", adres: o.adres, postcode: o.postcode, plaats: o.plaats, telefoon: o.telefoon || null,
+      notities: "Gevonden via Langs de route\n" + notitie, bron_sleutel: soort + "-" + o.code }, true);
+    if (adresSleutel(n)) { const c = lees(GEO, {}); c[adresSleutel(n)] = o.punt; zet(GEO, c); }
+    meld(`${o.naam} toegevoegd als lead`);
+    b.outerHTML = `<a class="tk eerste" href="#/school/${n.id}">Lead openen</a>`;
+  }));
 }
 
 /* ---------- DAS-overzicht ---------- */
@@ -796,7 +936,7 @@ function schoolKaart(id) {
     <div class="snel">
       ${tel ? `<a href="tel:${esc(tel)}">Bellen</a>` : ""}${mail ? `<a href="mailto:${esc(mail)}">Mailen</a>` : ""}
       ${kaartAdres ? `<a href="https://waze.com/ul?q=${encodeURIComponent(kaartAdres + ", Nederland")}&navigate=yes" target="_blank" rel="noopener">Route (Waze)</a>` : ""}
-      ${kaartAdres ? `<a href="#/buurt?school=${s.id}">In de buurt</a>` : ""}
+      ${kaartAdres ? `<a href="#/buurt?school=${s.id}">In de buurt</a><a href="#/route?school=${s.id}">Langs de route terug</a>` : ""}
       ${s.type === "lead" ? `<button class="geel" id="maakKlant">Lead → klant</button>` : ""}
     </div>
   </div>

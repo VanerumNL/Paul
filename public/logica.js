@@ -276,3 +276,33 @@ export function zoekLinks(plaats) {
 export function pdokWoonplaats(antwoord) {
   return antwoord?.response?.docs?.[0]?.woonplaatsnaam || null;
 }
+
+/* ---------- langs de route ---------- */
+/** Kortste afstand (km) van punt p tot een lijn van punten, en hoeveel km langs de lijn dat punt ligt. */
+export function afstandTotLijn(p, lijn) {
+  const R = 6371, rad = Math.PI / 180, k = Math.cos(p[0] * rad);
+  const xy = ([la, lo]) => [(lo - p[1]) * rad * R * k, (la - p[0]) * rad * R];
+  let best = { d: Infinity, langs: 0 }, gelopen = 0;
+  for (let i = 0; i < lijn.length - 1; i++) {
+    const [ax, ay] = xy(lijn[i]), [bx, by] = xy(lijn[i + 1]);
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy, len = Math.sqrt(len2);
+    const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+    const px = ax + t * dx, py = ay + t * dy, d = Math.sqrt(px * px + py * py);
+    if (d < best.d) best = { d, langs: gelopen + t * len };
+    gelopen += len;
+  }
+  if (lijn.length === 1) best = { d: afstandKm(p, lijn[0]), langs: 0 };
+  return best;
+}
+
+/** Route uit een OSRM-antwoord (geojson). */
+export function osrmLijn(antwoord) {
+  const r = antwoord?.code === "Ok" ? antwoord.routes?.[0] : null;
+  if (!r?.geometry?.coordinates?.length) return null;
+  return { lijn: r.geometry.coordinates.map(([lo, la]) => [la, lo]), km: Math.round(r.distance / 100) / 10, minuten: Math.round(r.duration / 60) };
+}
+
+/** Noodroute: rechte lijn, lengte geschat (x1,3 voor de weg). */
+export function rechteLijn(a, b) {
+  return { lijn: [a, b], km: Math.round(afstandKm(a, b) * 13) / 10, minuten: null, recht: true };
+}

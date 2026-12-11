@@ -64,6 +64,13 @@ kans, waarde, leverancier en mogelijke scholen staan in de notities. Twee signal
 Bijwerken: `python3 -I tools/maak_signalen.py import.json SCHOLEN.json` (maakt `tools/signalen-kansen.json` en werkt
 `public/data/startdata.json` bij).
 
+## Langs de route
+
+Scherm *Langs de route* (via Vandaag, In de buurt of de schoolkaart): van je locatie of een school naar kantoor of een
+ander adres. Toont klanten, leads, open kansen, scholen waar het meubilaircontract afloopt of een aanbesteding loopt, en
+(optioneel) DAS-scholen binnen 1–10 km van de route, op volgorde van de rit. De route komt van de openbare
+OSRM-server (OpenStreetMap, geen sleutel); is die niet bereikbaar, dan rekent de app met een rechte lijn. Adressen via PDOK.
+
 ## Hoe de toegang werkt
 
 - Inloggen gaat via **account.vanerumnederland.nl** (Worker `vanerum-portaal`). De Worker vraagt via de service binding
