@@ -58,7 +58,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 24px 24px 64px; outline: none
 .pil.A { background: var(--geel); }
 .pil.B { background: #ffe6a3; }
 
-.stichtingen { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 16px; }
+.stichtingen { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 16px; }
 .stichtingen a { text-decoration: none; padding: 8px 0; border-top: 1px solid var(--lijn); }
 .stichtingen a b { display: block; }
 .stichtingen a span { font-size: 14px; color: var(--zacht); }
@@ -99,7 +99,7 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
 .snel a, .snel button { background: #333; color: #fff; border: 0; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; text-decoration: none; font-weight: 700; cursor: pointer; }
 .snel .geel { background: var(--geel); color: var(--zwart); }
 .kolommen { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
-.stapel { display: grid; gap: 16px; min-width: 0; }
+.stapel { display: grid; gap: 16px; min-width: 0; align-content: start; }
 .feiten { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: 15px; margin: 0; }
 .feiten dt { color: var(--zacht); }
 .feiten dd { margin: 0; }
@@ -212,5 +212,13 @@ label > input, label > select, label > textarea { margin-top: 2px; color: var(--
 .contract-melding.afloop { border-left-color: var(--geel); }
 .contract-melding span { opacity: .75; }
 .contract-melding a { color: var(--geel); }
+.pil.bouw { background: #e6f0d4; color: #34481a; font-weight: 700; }
+.kans-paneel { border-top: 4px solid var(--groen); }
+.kans-tip { color: #555; font-size: 13px; }
+.zoek-paneel { margin-top: 16px; }
+.zoeklinks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.zoeklinks a { display: block; background: #f4f4f2; padding: 12px; color: var(--zwart); text-decoration: none; font-weight: 700; font-size: 14px; }
+.zoeklinks a small { display: block; color: #666; font-weight: 400; }
+.zoeklinks a:hover { background: var(--geel); }
 .das-paneel { border-top: 4px solid var(--lila); }
 .das-melding { margin-top: 10px; background: #3a2f3a; border-left: 4px solid var(--lila); padding: 8px 12px; font-size: 14px; color: #fff; }

@@ -44,6 +44,16 @@ en de DUO-lijsten uit die site):
 
     python3 -I tools/maak_aanbestedingen.py import.json SCHOLEN.json SCHOOL_LOC.json public/data/aanbestedingen.json
 
+## Uit Kansen onderweg
+
+De kansen uit Kansen onderweg (nieuwbouw, renovatie, IHP's, aanbestedingen, DAS'en) zitten al in de startgegevens. In
+*In de buurt* staan nu ook:
+
+- **Kansen in de buurt**: open kansen waarvan de plaats (of gemeente) binnen de straal ligt. Het middelpunt van de plaats
+  komt van PDOK en wordt op het apparaat onthouden.
+- **Zoek zelf verder**: dezelfde zes zoekknoppen als in Kansen onderweg (TenderNed, IHP, vergunningen, nieuws,
+  raadsstukken, Scholen op de kaart) voor de plaats van de school of, bij je gps-locatie, de woonplaats via PDOK.
+
 ## Hoe de toegang werkt
 
 - Inloggen gaat via **account.vanerumnederland.nl** (Worker `vanerum-portaal`). De Worker vraagt via de service binding

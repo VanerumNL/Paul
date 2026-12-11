@@ -1,6 +1,6 @@
 // paul.vanerumnederland.nl: overzicht, scholen, schoolkaart, stichtingen en kansen.
 import { maakDb, importeer, DEMO } from "./db.js";
-import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, afstandKm, osmNaarSchool, lijktOp, pdokPunt, adresSleutel, fmtKm, dasMatch, contractVoorOsm, contractLabel, kortLev, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
+import { esc, fmtDatum, fmtEuro, vandaagTeDoen, vandaagIso, plusDagen, dagplan, werkdagen, afstandKm, osmNaarSchool, lijktOp, pdokPunt, adresSleutel, fmtKm, dasMatch, contractVoorOsm, contractLabel, kortLev, kansPlaats, zoekLinks, pdokWoonplaats, kansLabel, filterScholen, naarCsv, dagenTot, STATUSSEN, KANS_STATUSSEN, SOORTEN } from "./logica.js";
 
 const app = document.getElementById("app");
 const S = { stichtingen: [], scholen: [], contacten: [], activiteiten: [], kansen: [] };
@@ -358,6 +358,28 @@ async function zoekPunt(s) {
   return punt;
 }
 
+/** Middelpunt van een woonplaats of gemeente (voor kansen). */
+async function plaatsPunt(naam) {
+  const sleutel = "plaats|" + naam.toLowerCase();
+  const cache = lees(GEO, {});
+  if (sleutel in cache) return cache[sleutel];
+  let punt = null;
+  try {
+    const r = await fetch(PDOK + "?rows=1&q=" + encodeURIComponent(naam) + "&fq=" + encodeURIComponent("type:(woonplaats OR gemeente)"));
+    if (!r.ok) throw new Error(r.status);
+    punt = pdokPunt(await r.json());
+  } catch (e) { return undefined; }
+  const c = lees(GEO, {}); c[sleutel] = punt; zet(GEO, c);
+  return punt;
+}
+/** Woonplaats bij een punt (voor de zoekknoppen bij je gps-locatie). */
+async function woonplaatsBij([lat, lon]) {
+  try {
+    const r = await fetch(PDOK.replace("/free", "/reverse") + `?lat=${lat}&lon=${lon}&type=woonplaats&rows=1`);
+    return r.ok ? pdokWoonplaats(await r.json()) : null;
+  } catch (e) { return null; }
+}
+
 async function puntenVoorScholen(scholen, voortgang) {
   const uit = new Map();
   let klaar = 0;
@@ -423,12 +445,18 @@ async function buurtScherm(_, q) {
     ${van ? `<a class="knop klein" href="#/buurt">Mijn locatie</a>` : ""}</div>
   <p class="aantal" id="buurtWaar">${van ? "Rond " + esc(van.naam) + (van.plaats ? ", " + esc(van.plaats) : "") : "Rond je huidige locatie"}</p>
   <div class="raster">
-    <section class="paneel"><h2>Jouw scholen <span class="meer" id="mijnAantal"></span></h2><div id="mijnLijst"><p class="leeg">Locatie bepalen…</p></div></section>
+    <div class="stapel">
+      <section class="paneel"><h2>Jouw scholen <span class="meer" id="mijnAantal"></span></h2><div id="mijnLijst"><p class="leeg">Locatie bepalen…</p></div></section>
+      <section class="paneel kans-paneel"><h2>Kansen in de buurt <span class="meer" id="kansAantal"></span></h2><div id="kansBuurt"><p class="leeg">Locatie bepalen…</p></div></section>
+    </div>
     <div class="stapel">
       <section class="paneel das-paneel"><h2>DAS-scholen <span class="meer" id="dasAantal"></span></h2><div id="dasLijst"><p class="leeg">Locatie bepalen…</p></div></section>
       <section class="paneel"><h2>Andere scholen <span class="meer">OpenStreetMap + aanbestedingen</span></h2><div id="osmLijst"><p class="leeg">Locatie bepalen…</p></div></section>
     </div>
-  </div>`;
+  </div>
+  <section class="paneel zoek-paneel" id="zoekPaneel" hidden><h2>Zoek zelf verder <span class="meer" id="zoekPlaats"></span></h2>
+    <div class="zoeklinks" id="zoekLinks"></div>
+    <p class="aantal">Vanaf 1 januari 2027 moet elke gemeente een integraal huisvestingsplan (IHP) hebben. Vraag er bij elk bezoek naar.</p></section>`;
   $("#straal").onchange = (e) => { zet("paul_straal", Number(e.target.value)); buurtScherm(_, q); };
   const nogHier = () => location.hash.startsWith("#/buurt");
 
@@ -438,13 +466,15 @@ async function buurtScherm(_, q) {
     if (!punt) throw new Error(van ? "Het adres van " + van.naam + " is niet gevonden. Controleer adres en postcode op de schoolkaart." : "Geen locatie.");
   } catch (e) {
     if (!nogHier()) return;
-    $("#mijnLijst").innerHTML = $("#osmLijst").innerHTML = $("#dasLijst").innerHTML = `<p class="leeg">${esc(e.message)}</p>`;
+    $("#mijnLijst").innerHTML = $("#osmLijst").innerHTML = $("#dasLijst").innerHTML = $("#kansBuurt").innerHTML = `<p class="leeg">${esc(e.message)}</p>`;
     return;
   }
   if (!nogHier()) return;
 
   // Andere scholen ophalen terwijl we onze eigen adressen opzoeken
   const osmBelofte = osmScholen(punt, km).catch((e) => ({ fout: e.message }));
+  zoekKnoppen(van ? van.plaats : null, punt);
+  kansenInBuurt(punt, km, nogHier);
   const kandidaten = S.scholen.filter((s) => s.id !== vanId && adresSleutel(s));
   const punten = await puntenVoorScholen(kandidaten, (n, tot) => {
     const el = document.getElementById("mijnLijst");
@@ -506,6 +536,33 @@ async function buurtScherm(_, q) {
     meld(`${o.naam} toegevoegd als lead`);
     b.closest(".taak").outerHTML = `<div class="taak"><div class="taak-kop"><a class="taak-naam" href="#/school/${n.id}">${esc(n.naam)}</a><span class="afstand">${fmtKm(o.d)}</span></div><div class="taak-sub">Toegevoegd als lead · <a href="#/school/${n.id}">openen en aanvullen</a></div></div>`;
   }));
+}
+
+/** Zoekknoppen (uit Kansen onderweg) voor de plaats van de school of je gps-locatie. */
+async function zoekKnoppen(plaats, punt) {
+  const p = (plaats || "").replace(/^'+/, "'") || (await woonplaatsBij(punt));
+  const el = document.getElementById("zoekPaneel");
+  if (!p || !el) return;
+  $("#zoekPlaats").textContent = p;
+  $("#zoekLinks").innerHTML = zoekLinks(p).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.titel)}<small>${esc(l.sub)}</small></a>`).join("");
+  el.hidden = false;
+}
+
+/** Open kansen (bouwplannen, aanbestedingen, DAS) waarvan de plaats binnen de straal ligt. */
+async function kansenInBuurt(punt, km, nogHier) {
+  const open = S.kansen.filter((k) => !KLAAR.has(k.status) && kansPlaats(k));
+  const plaatsen = [...new Set(open.map(kansPlaats))];
+  const punten = new Map();
+  await Promise.all(plaatsen.map(async (p) => { const pt = await plaatsPunt(p); if (pt) punten.set(p, pt); }));
+  if (!nogHier() || !document.getElementById("kansBuurt")) return;
+  const hier = open.filter((k) => punten.has(kansPlaats(k))).map((k) => ({ k, d: afstandKm(punt, punten.get(kansPlaats(k))) }))
+    .filter((x) => x.d <= km).sort((a, b) => a.d - b.d || (a.k.sluitdatum || "9999").localeCompare(b.k.sluitdatum || "9999"));
+  $("#kansAantal").textContent = hier.length ? hier.length + (hier.length === 1 ? " kans" : " kansen") : "";
+  $("#kansBuurt").innerHTML = hier.map(({ k, d }) => `<div class="taak"><div class="taak-kop"><a class="taak-naam" href="#/kans/${k.id}">${esc(k.titel)}</a><span class="afstand">${fmtKm(d)}</span></div>
+      <div class="taak-sub">${k.soort ? pil(/aanbested/i.test(k.soort) ? "afloop" : /das/i.test(k.soort) ? "das" : "bouw", k.soort) + " " : ""}${esc([k.organisatie, kansPlaats(k), k.status, k.sluitdatum ? "sluit " + fmtDatum(k.sluitdatum) : ""].filter(Boolean).join(" · "))}</div>
+      ${k.notities ? `<div class="taak-sub kans-tip">${esc(k.notities.split("\n").slice(-1)[0])}</div>` : ""}
+      <div class="taak-knoppen"><a class="tk eerste" href="#/kans/${k.id}">Openen</a>${k.bron_url ? `<a class="tk" href="${esc(k.bron_url)}" target="_blank" rel="noopener">Bron</a>` : ""}</div></div>`).join("")
+    || `<p class="leeg">Geen open kansen binnen ${km} km.${plaatsen.length > punten.size ? " Niet alle plaatsen konden worden opgezocht." : ""}</p>`;
 }
 
 /* ---------- DAS-overzicht ---------- */

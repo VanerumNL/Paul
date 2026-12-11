@@ -250,3 +250,29 @@ export function contractLabel(c, vandaag) {
   if (c.gegund) return { tekst: kop + " · gegund " + c.gegund.slice(0, 4), klasse: "contract" };
   return { tekst: kop, klasse: "contract" };
 }
+
+/* ---------- uit Kansen onderweg ---------- */
+/** Plaats van een kans (voor de komma), of null voor landelijke kansen of zonder plaats. */
+export function kansPlaats(k) {
+  const p = String(k?.plaats || "").split(",")[0].trim();
+  if (!p || /^heel nederland$/i.test(p) || p === "*") return null;
+  return p;
+}
+
+/** Zoekopdrachten voor een plaats (zelfde knoppen als in Kansen onderweg). */
+export function zoekLinks(plaats) {
+  const g = (q) => "https://www.google.com/search?q=" + encodeURIComponent(q);
+  return [
+    ["Aanbestedingen", "TenderNed, meubilair", `site:tenderned.nl meubilair school ${plaats}`],
+    ["Huisvestingsplan", "IHP van de gemeente", `integraal huisvestingsplan onderwijs ${plaats}`],
+    ["Vergunningen", "Officiële bekendmakingen", `site:officielebekendmakingen.nl omgevingsvergunning school ${plaats}`],
+    ["Nieuws", "Nieuwbouw en renovatie", `school nieuwbouw OR renovatie OR verbouwing ${plaats} ${new Date().getFullYear()}`],
+    ["Raadsstukken", "Krediet onderwijshuisvesting", `raadsvoorstel krediet onderwijshuisvesting ${plaats}`],
+    ["Scholen", "Scholen op de kaart", `site:scholenopdekaart.nl ${plaats}`],
+  ].map(([titel, sub, q]) => ({ titel, sub, url: g(q) }));
+}
+
+/** Woonplaats uit een PDOK reverse-antwoord. */
+export function pdokWoonplaats(antwoord) {
+  return antwoord?.response?.docs?.[0]?.woonplaatsnaam || null;
+}
