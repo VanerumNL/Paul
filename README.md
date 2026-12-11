@@ -54,6 +54,16 @@ De kansen uit Kansen onderweg (nieuwbouw, renovatie, IHP's, aanbestedingen, DAS'
 - **Zoek zelf verder**: dezelfde zes zoekknoppen als in Kansen onderweg (TenderNed, IHP, vergunningen, nieuws,
   raadsstukken, Scholen op de kaart) voor de plaats van de school of, bij je gps-locatie, de woonplaats via PDOK.
 
+## Signalen uit Scholen & Aanbestedingen
+
+37 signalen (TenderNed, TED, Offrada, Tenderapp) staan als kansen in de startgegevens, met het advies als status:
+*doen* → Inschrijven, *toetreden* (DAS) en *twijfel* → Bekijken, *gesloten* → Nieuw (volg de gunning). Toelichting,
+kans, waarde, leverancier en mogelijke scholen staan in de notities. Twee signalen die al uit Kansen onderweg kwamen
+(zelfde bron) zijn overgeslagen. In de app: **Cijfers → Nieuwe gegevens ophalen** voegt alleen de nieuwe toe.
+
+Bijwerken: `python3 -I tools/maak_signalen.py import.json SCHOLEN.json` (maakt `tools/signalen-kansen.json` en werkt
+`public/data/startdata.json` bij).
+
 ## Hoe de toegang werkt
 
 - Inloggen gaat via **account.vanerumnederland.nl** (Worker `vanerum-portaal`). De Worker vraagt via de service binding

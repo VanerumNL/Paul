@@ -48,6 +48,8 @@ const extra = JSON.parse(readFileSync(new URL("./aanvullingen.json", import.meta
 for (const x of extra.stichtingen) if (!stichtingen.has(x.bron_sleutel.replace(/^st-/, ""))) stichtingen.set(x.bron_sleutel.replace(/^st-/, ""), x);
 scholen.push(...extra.scholen);
 kansen.push(...extra.kansen);
+// Signalen uit Scholen & Aanbestedingen (gemaakt met tools/maak_signalen.py)
+try { kansen.push(...JSON.parse(readFileSync(new URL("./signalen-kansen.json", import.meta.url), "utf8")).kansen); } catch (e) { /* nog niet gemaakt */ }
 const alleStichtingen = [...stichtingen.values()];
 const uit = { gemaakt: new Date().toISOString().slice(0, 10), stichtingen: alleStichtingen, scholen, kansen };
 writeFileSync(new URL("../public/data/startdata.json", import.meta.url), JSON.stringify(uit, null, 1));
